@@ -11,19 +11,21 @@
   let storageMode = null;
 
   async function detectModeAndLoad() {
-    if (dbCache) return dbCache;
-    try {
-      const res = await originalFetch('/api/db', { cache: 'no-store' });
-      const ct = res.headers.get('content-type') || '';
-      if (res.ok && ct.includes('application/json')) {
-        const parsed = await res.json();
-        if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.courses)) {
-          storageMode = 'disk';
-          dbCache = parsed;
-          return dbCache;
+    if (storageMode !== 'cloud') {
+      try {
+        const res = await originalFetch('/api/db', { cache: 'no-store' });
+        const ct = res.headers.get('content-type') || '';
+        if (res.ok && ct.includes('application/json')) {
+          const parsed = await res.json();
+          if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.courses)) {
+            storageMode = 'disk';
+            dbCache = parsed;
+            return dbCache;
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+      if (storageMode === 'disk' && dbCache) return dbCache;
+    }
 
     storageMode = 'cloud';
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -37,6 +39,7 @@
       } catch (_) {}
     }
 
+    if (dbCache) return dbCache;
     const seedRes = await originalFetch('./database.json', { cache: 'no-store' });
     dbCache = await seedRes.json();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(dbCache));
