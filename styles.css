@@ -124,6 +124,7 @@ h1, h2, h3, h4, .brand-name {
   position: sticky;
   top: 0;
   height: 100vh;
+  overflow-y: auto;
   flex-shrink: 0;
   z-index: 30;
   transition: transform 0.25s ease;
@@ -226,10 +227,10 @@ h1, h2, h3, h4, .brand-name {
 }
 
 .topbar {
-  height: var(--topbar-h);
+  min-height: var(--topbar-h);
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
-  padding: 0 1.75rem;
+  padding: 0.65rem 1.75rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -615,6 +616,8 @@ h1, h2, h3, h4, .brand-name {
 /* Forms & Tables */
 .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.95rem; }
 .form-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.95rem; }
+.detail-split { display: grid; grid-template-columns: 2fr 1fr; gap: 1.4rem; align-items: start; }
+.profile-split { display: grid; grid-template-columns: 300px 1fr; gap: 1.4rem; align-items: start; }
 .form-group { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.9rem; }
 .form-group label { font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); }
 .form-control {
@@ -787,12 +790,12 @@ h1, h2, h3, h4, .brand-name {
 .toast.error { border-left-color: var(--danger); }
 
 @media (max-width: 1024px) {
-  .classroom-pro-grid { grid-template-columns: 1fr; }
+  .classroom-pro-grid, .detail-split, .profile-split { grid-template-columns: 1fr; }
   .syllabus-panel { position: static; }
   .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 820px) {
-  .sidebar { position: fixed; left: 0; top: 0; transform: translateX(-100%); }
+  .sidebar { position: fixed; left: 0; top: 0; transform: translateX(-100%); z-index: 90; box-shadow: var(--shadow-lg); }
   .sidebar.mobile-open { transform: translateX(0); }
   .mobile-menu-btn { display: inline-flex; }
   .viewport { padding: 1.15rem; }

@@ -1,6 +1,6 @@
 // EduForge V5 — Nivel 1: Consola de Gobierno SaaS del Administrador Master (cesar.nieto.ore@gmail.com)
 import {
-  appState, apiAction, navigateTo, formatMoney, openModal, closeModal, showToast
+  appState, apiAction, formatMoney, openModal, closeModal, showToast, escapeHTML, getCurrencyFactor
 } from './state.js';
 import { openCourseBuilderSection } from './company-views.js';
 import { routeAfterLogin } from './public-views.js';
@@ -15,36 +15,39 @@ export function renderMasterConsoleView(root) {
   const certs = Object.values(db.certificates || {});
 
   const totalMRR = companies.filter(c => c.status !== 'suspendida').reduce((s, c) => s + (Number(c.mrr) || 0), 0);
-  const b2cRevenue = orders.filter(o => o.estado === 'COMPLETADO').reduce((s, o) => s + (Number(o.total) || 0), 0);
+  // Normalize each order's total back into base PEN before formatting in active currency
+  const b2cRevenuePEN = orders
+    .filter(o => o.estado === 'COMPLETADO')
+    .reduce((s, o) => s + (Number(o.total || 0) / getCurrencyFactor(o.moneda || 'PEN')), 0);
   const totalMaxSeats = companies.reduce((s, c) => s + (Number(c.maxClients) || 0), 0);
   const usedSeats = users.filter(u => u.b2bId && u.rol === 'estudiante').length;
   const pendingQuotesCount = quotes.filter(q => q.estado === 'pendiente').length;
 
   const tabs = [
-    { id: 'dashboard', icon: 'tabler-crown', label: '1. Gobierno & MRR' },
-    { id: 'companies', icon: 'tabler-building-skyscraper', label: `2. Empresas & Licencias (${companies.length})` },
-    { id: 'plans', icon: 'tabler-layers-intersect', label: '3. Planes SaaS' },
-    { id: 'courses', icon: 'tabler-books', label: `4. Catálogo Maestro (${db.courses.length})` },
-    { id: 'finance', icon: 'tabler-coin', label: '5. Finanzas, Pedidos & Cupones' },
-    { id: 'quotes', icon: 'tabler-file-analytics', label: `6. Lotes B2B (${pendingQuotesCount} pend.)` },
-    { id: 'certs', icon: 'tabler-certificate', label: `7. Certificados & CIP (${certs.length})` },
-    { id: 'users', icon: 'tabler-shield-lock', label: '8. Usuarios, Supervisión & Auditoría' }
+    { id: 'dashboard', icon: 'ti ti-crown', label: '1. Gobierno & MRR' },
+    { id: 'companies', icon: 'ti ti-building-skyscraper', label: `2. Empresas & Licencias (${companies.length})` },
+    { id: 'plans', icon: 'ti ti-layers-intersect', label: '3. Planes SaaS' },
+    { id: 'courses', icon: 'ti ti-books', label: `4. Catálogo Maestro (${db.courses.length})` },
+    { id: 'finance', icon: 'ti ti-coin', label: '5. Finanzas, Pedidos & Cupones' },
+    { id: 'quotes', icon: 'ti ti-file-analytics', label: `6. Lotes B2B (${pendingQuotesCount} pend.)` },
+    { id: 'certs', icon: 'ti ti-certificate', label: `7. Certificados & CIP (${certs.length})` },
+    { id: 'users', icon: 'ti ti-shield-lock', label: '8. Usuarios, Supervisión & Auditoría' }
   ];
 
   root.innerHTML = `
     <div class="hero-banner" style="padding:1.45rem 1.9rem">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
         <div>
-          <span class="badge-pill" style="background:rgba(163,230,53,0.22);color:#d9f99d"><i class="tabler-crown"></i> CONSOLA ADMINISTRADOR MASTER</span>
+          <span class="badge-pill" style="background:rgba(163,230,53,0.22);color:#d9f99d"><i class="ti ti-crown"></i> CONSOLA ADMINISTRADOR MASTER</span>
           <h2 style="font-size:1.5rem;font-weight:900;margin-top:0.25rem">Control Global de Licencias, Empresas, Finanzas y Ecosistema</h2>
-          <p style="font-size:0.82rem;color:rgba(255,255,255,0.82)">Titular Master: <strong>${appState.realUser?.email || 'cesar.nieto.ore@gmail.com'}</strong> • Persistencia activa: <strong>${appState.mode === 'disk' ? 'Disco Local (database.json)' : 'Cloud Sync'}</strong></p>
+          <p style="font-size:0.82rem;color:rgba(255,255,255,0.82)">Titular Master: <strong>${escapeHTML(appState.realUser?.email || 'cesar.nieto.ore@gmail.com')}</strong> • Persistencia activa: <strong>${appState.mode === 'disk' ? 'Disco Local (database.json)' : 'Cloud Sync'}</strong></p>
         </div>
-        <button class="btn btn-lime" id="btn-master-broadcast"><i class="tabler-speakerphone"></i> Emitir Comunicado Global</button>
+        <button class="btn btn-lime" id="btn-master-broadcast"><i class="ti ti-speakerphone"></i> Emitir Comunicado Global</button>
       </div>
     </div>
 
     <div class="pills-nav">
-      ${tabs.map(t => `<button class="pill-tab ${appState.masterTab === t.id ? 'active' : ''}" data-m-tab="${t.id}"><i class="${t.icon}"></i> ${t.label}</button>`).join('')}
+      ${tabs.map(t => `<button class="pill-tab ${appState.masterTab === t.id ? 'active' : ''}" data-m-tab="${t.id}"><i class="${t.icon}"></i> ${escapeHTML(t.label)}</button>`).join('')}
     </div>
 
     <div id="master-tab-body"></div>
@@ -56,52 +59,54 @@ export function renderMasterConsoleView(root) {
 
   document.getElementById('btn-master-broadcast').onclick = () => {
     openModal(`
-      <h3 style="font-size:1.18rem;font-weight:900;margin-bottom:0.85rem"><i class="tabler-speakerphone"></i> Publicar Comunicado Oficial en Toda la Plataforma</h3>
+      <h3 style="font-size:1.18rem;font-weight:900;margin-bottom:0.85rem"><i class="ti ti-speakerphone"></i> Publicar Comunicado Oficial en Toda la Plataforma</h3>
       <div class="form-group"><label>Título del Comunicado *</label><input type="text" class="form-control" id="ann-title" placeholder="Ej: Nuevas Acreditaciones ISO 2027 Disponibles"></div>
       <div class="form-group"><label>Mensaje Detallado *</label><textarea class="form-control" id="ann-msg" rows="3" placeholder="Escribe el anuncio para empresas y clientes..."></textarea></div>
       <button class="btn btn-primary" id="btn-ann-send" style="width:100%">Publicar Ahora</button>
     `);
     document.getElementById('btn-ann-send').onclick = async () => {
-      await apiAction('master.postAnnouncement', {
-        titulo: document.getElementById('ann-title').value,
-        mensaje: document.getElementById('ann-msg').value
-      });
-      closeModal();
-      showToast('Comunicado publicado en todos los dashboards.');
-      renderMasterConsoleView(root);
+      try {
+        await apiAction('master.postAnnouncement', {
+          titulo: document.getElementById('ann-title').value,
+          mensaje: document.getElementById('ann-msg').value
+        });
+        closeModal();
+        showToast('Comunicado publicado en todos los dashboards.');
+        renderMasterConsoleView(root);
+      } catch (_) {}
     };
   };
 
   const body = document.getElementById('master-tab-body');
 
-  // MODULE 1: EXECUTIVE SAAAS DASHBOARD
   if (appState.masterTab === 'dashboard') {
     body.innerHTML = `
       <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-icon green"><i class="tabler-trending-up"></i></div><div><div class="kpi-val">${formatMoney(totalMRR)}</div><div class="kpi-lbl">MRR Suscripciones B2B</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon blue"><i class="tabler-cash"></i></div><div><div class="kpi-val">${formatMoney(b2cRevenue)}</div><div class="kpi-lbl">Ventas Directas B2C</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon amber"><i class="tabler-license"></i></div><div><div class="kpi-val">${usedSeats} / ${totalMaxSeats}</div><div class="kpi-lbl">Cupos Clientes Usados</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon green"><i class="tabler-users"></i></div><div><div class="kpi-val">${users.length}</div><div class="kpi-lbl">Cuentas Totales Activas</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon green"><i class="ti ti-trending-up"></i></div><div><div class="kpi-val">${formatMoney(totalMRR)}</div><div class="kpi-lbl">MRR Suscripciones B2B</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon blue"><i class="ti ti-cash"></i></div><div><div class="kpi-val">${formatMoney(b2cRevenuePEN)}</div><div class="kpi-lbl">Ventas Directas B2C</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon amber"><i class="ti ti-license"></i></div><div><div class="kpi-val">${usedSeats} / ${totalMaxSeats}</div><div class="kpi-lbl">Cupos Clientes Usados</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon green"><i class="ti ti-users"></i></div><div><div class="kpi-val">${users.length}</div><div class="kpi-lbl">Cuentas Totales Activas</div></div></div>
       </div>
 
       <div class="form-grid-2" style="align-items:start">
         <div class="card">
           <div class="card-header">
-            <h3 class="card-title"><i class="tabler-building-skyscraper"></i> Estado de Licencias por Empresa</h3>
+            <h3 class="card-title"><i class="ti ti-building-skyscraper"></i> Estado de Licencias por Empresa</h3>
             <button class="btn btn-sm btn-secondary" id="btn-dash-go-comp">Gestionar Cupos →</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:0.75rem">
             ${companies.map(c => {
               const count = users.filter(u => u.b2bId === c.id && u.rol === 'estudiante').length;
               const pct = Math.min(100, Math.round((count / Math.max(1, c.maxClients)) * 100));
+              const st = c.status || 'activa';
               return `
                 <div style="padding:0.85rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page)">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem">
-                    <strong>${c.nombre}</strong>
-                    <span class="badge-pill ${c.status === 'activa' ? 'badge-ok' : (c.status === 'suspendida' ? 'badge-err' : 'badge-warn')}">${c.status}</span>
+                    <strong>${escapeHTML(c.nombre)}</strong>
+                    <span class="badge-pill ${st === 'activa' ? 'badge-ok' : (st === 'suspendida' ? 'badge-err' : 'badge-warn')}">${escapeHTML(st)}</span>
                   </div>
                   <div style="display:flex;justify-content:space-between;font-size:0.76rem;color:var(--text-muted);margin-bottom:0.3rem">
-                    <span>Plan: ${c.plan} (${formatMoney(c.mrr)}/mes)</span>
+                    <span>Plan: ${escapeHTML(c.plan)} (${formatMoney(c.mrr)}/mes)</span>
                     <strong>${count} / ${c.maxClients} clientes (${pct}%)</strong>
                   </div>
                   <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${pct >= 100 ? 'var(--danger)' : 'var(--primary)'}"></div></div>
@@ -112,14 +117,14 @@ export function renderMasterConsoleView(root) {
         </div>
 
         <div class="card">
-          <div class="card-header"><h3 class="card-title"><i class="tabler-history"></i> Últimos Eventos de Auditoría SaaS</h3></div>
+          <div class="card-header"><h3 class="card-title"><i class="ti ti-history"></i> Últimos Eventos de Auditoría SaaS</h3></div>
           <div style="display:flex;flex-direction:column;gap:0.55rem">
             ${(db.auditLogs || []).slice(0, 6).map(l => `
               <div style="padding:0.65rem 0.8rem;border-left:3px solid var(--primary);background:var(--bg-page);border-radius:6px;font-size:0.8rem">
                 <div style="display:flex;justify-content:space-between;color:var(--text-muted);font-size:0.7rem">
-                  <span><strong>${l.rol}</strong> • ${l.actor}</span><span>${l.fecha}</span>
+                  <span><strong>${escapeHTML(l.rol)}</strong> • ${escapeHTML(l.actor)}</span><span>${escapeHTML(l.fecha)}</span>
                 </div>
-                <div style="font-weight:700;margin-top:0.15rem">${l.accion}: <span style="font-weight:500;color:var(--text-secondary)">${l.detalle}</span></div>
+                <div style="font-weight:700;margin-top:0.15rem">${escapeHTML(l.accion)}: <span style="font-weight:500;color:var(--text-secondary)">${escapeHTML(l.detalle)}</span></div>
               </div>
             `).join('')}
           </div>
@@ -130,7 +135,6 @@ export function renderMasterConsoleView(root) {
     return;
   }
 
-  // MODULE 2: COMPANIES, LICENSES, MAX CLIENTS QUOTA, KILL-SWITCH & IMPERSONATION
   if (appState.masterTab === 'companies') {
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.75rem">
@@ -138,46 +142,45 @@ export function renderMasterConsoleView(root) {
           <h3 style="font-size:1.18rem;font-weight:900">Gobierno de Cuentas Empresas y Límites de Clientes</h3>
           <p style="font-size:0.82rem;color:var(--text-muted)">Habilita cuántos clientes puede registrar cada empresa, activa/suspende contratos en 1 clic o supervisa su portal en vivo.</p>
         </div>
-        <button class="btn btn-primary" id="btn-master-new-company"><i class="tabler-plus"></i> Alta de Nueva Empresa B2B</button>
+        <button class="btn btn-primary" id="btn-master-new-company"><i class="ti ti-plus"></i> Alta de Nueva Empresa B2B</button>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:1.15rem">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:1.15rem">
         ${companies.map(c => {
           const clientCount = users.filter(u => u.b2bId === c.id && u.rol === 'estudiante').length;
           const staffCount = users.filter(u => u.b2bId === c.id && u.rol === 'colaborador').length;
           const pct = Math.min(100, Math.round((clientCount / Math.max(1, c.maxClients)) * 100));
           const adminUser = users.find(u => u.b2bId === c.id && u.rol === 'empresa');
+          const st = (c.status || 'activa').toUpperCase();
 
           return `
-            <div class="card" style="border-top:4px solid ${c.themeColor || 'var(--primary)'};display:flex;flex-direction:column;gap:0.85rem">
+            <div class="card" style="border-top:4px solid ${escapeHTML(c.themeColor || 'var(--primary)')};display:flex;flex-direction:column;gap:0.85rem">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem">
                 <div>
-                  <h4 style="font-size:1.05rem;font-weight:900">${c.nombre}</h4>
-                  <div style="font-size:0.75rem;color:var(--text-muted)">RUC: ${c.ruc} • Admin: <code>${c.contactoEmail}</code></div>
+                  <h4 style="font-size:1.05rem;font-weight:900">${escapeHTML(c.nombre)}</h4>
+                  <div style="font-size:0.75rem;color:var(--text-muted)">RUC: ${escapeHTML(c.ruc)} • Admin: <code>${escapeHTML(c.contactoEmail)}</code></div>
                 </div>
-                <span class="badge-pill ${c.status === 'activa' ? 'badge-ok' : (c.status === 'suspendida' ? 'badge-err' : 'badge-warn')}">${c.status.toUpperCase()}</span>
+                <span class="badge-pill ${c.status === 'activa' ? 'badge-ok' : (c.status === 'suspendida' ? 'badge-err' : 'badge-warn')}">${escapeHTML(st)}</span>
               </div>
 
-              <!-- Quick Seat Quota Control -->
               <div style="background:var(--bg-subtle);padding:0.85rem;border-radius:10px;border:1px solid var(--border)">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem">
                   <span style="font-size:0.76rem;font-weight:800">TOPE DE CLIENTES HABILITADOS</span>
                   <div style="display:flex;align-items:center;gap:0.35rem">
-                    <button class="btn btn-sm btn-secondary" data-seat-adj="${c.id}" data-delta="-5" title="Reducir 5 cupos">-5</button>
+                    <button class="btn btn-sm btn-secondary" data-seat-adj="${escapeHTML(c.id)}" data-delta="-5" title="Reducir 5 cupos">-5</button>
                     <span style="font-weight:900;font-size:0.95rem;padding:0 0.4rem;color:${clientCount >= c.maxClients ? 'var(--danger)' : 'var(--primary)'}">${clientCount} / ${c.maxClients}</span>
-                    <button class="btn btn-sm btn-secondary" data-seat-adj="${c.id}" data-delta="5" title="Aumentar 5 cupos">+5</button>
-                    <button class="btn btn-sm btn-primary" data-seat-adj="${c.id}" data-delta="25" title="Aumentar 25 cupos">+25</button>
+                    <button class="btn btn-sm btn-secondary" data-seat-adj="${escapeHTML(c.id)}" data-delta="5" title="Aumentar 5 cupos">+5</button>
+                    <button class="btn btn-sm btn-primary" data-seat-adj="${escapeHTML(c.id)}" data-delta="25" title="Aumentar 25 cupos">+25</button>
                   </div>
                 </div>
                 <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${clientCount >= c.maxClients ? 'var(--danger)' : 'var(--primary)'}"></div></div>
                 <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--text-muted);margin-top:0.45rem">
                   <span>Instructores: ${staffCount}/${c.maxStaff}</span>
                   <span>Cursos In-House máx: ${c.maxCourses}</span>
-                  <span>Vence: ${c.licenseEnd}</span>
+                  <span>Vence: ${escapeHTML(c.licenseEnd)}</span>
                 </div>
               </div>
 
-              <!-- Active Feature Flags Summary -->
               <div style="display:flex;gap:0.35rem;flex-wrap:wrap">
                 ${c.habilitarPrecios ? `<span class="badge-pill badge-info">Ecommerce B2C</span>` : `<span class="badge-pill badge-ok">Precios Ocultos (SaaS)</span>`}
                 ${c.habilitarExamenes ? `<span class="badge-pill badge-ok">Exámenes</span>` : ''}
@@ -186,12 +189,11 @@ export function renderMasterConsoleView(root) {
                 ${c.habilitarWhiteLabel ? `<span class="badge-pill badge-ok">White-Label</span>` : ''}
               </div>
 
-              <!-- Master Actions -->
               <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:auto;padding-top:0.5rem;border-top:1px solid var(--border)">
-                <button class="btn btn-sm btn-primary" data-edit-comp="${c.id}" style="flex:1"><i class="tabler-adjustments"></i> Configurar Licencia</button>
-                ${adminUser ? `<button class="btn btn-sm btn-secondary" data-imp-email="${adminUser.email}" title="Supervisar portal de esta empresa"><i class="tabler-eye"></i> Ver como Empresa</button>` : ''}
-                <button class="btn btn-sm ${c.status === 'suspendida' ? 'btn-primary' : 'btn-danger'}" data-toggle-susp="${c.id}" data-next="${c.status === 'suspendida' ? 'activa' : 'suspendida'}">
-                  <i class="${c.status === 'suspendida' ? 'tabler-lock-open' : 'tabler-ban'}"></i> ${c.status === 'suspendida' ? 'Reactivar' : 'Suspender'}
+                <button class="btn btn-sm btn-primary" data-edit-comp="${escapeHTML(c.id)}" style="flex:1"><i class="ti ti-adjustments"></i> Configurar Licencia</button>
+                ${adminUser ? `<button class="btn btn-sm btn-secondary" data-imp-email="${escapeHTML(adminUser.email)}" title="Supervisar portal de esta empresa"><i class="ti ti-eye"></i> Ver como Empresa</button>` : ''}
+                <button class="btn btn-sm ${c.status === 'suspendida' ? 'btn-primary' : 'btn-danger'}" data-toggle-susp="${escapeHTML(c.id)}" data-next="${c.status === 'suspendida' ? 'activa' : 'suspendida'}">
+                  <i class="ti ${c.status === 'suspendida' ? 'ti-lock-open' : 'ti-ban'}"></i> ${c.status === 'suspendida' ? 'Reactivar' : 'Suspender'}
                 </button>
               </div>
             </div>
@@ -202,49 +204,55 @@ export function renderMasterConsoleView(root) {
 
     body.querySelectorAll('[data-seat-adj]').forEach(b => {
       b.onclick = async () => {
-        const b2bId = b.getAttribute('data-seat-adj');
-        const deltaClients = Number(b.getAttribute('data-delta'));
-        const res = await apiAction('master.quickLicenseAdjust', { b2bId, deltaClients });
-        showToast(`Cupo actualizado: ${res.company.maxClients} clientes máximos para ${res.company.siglas}.`);
-        renderMasterConsoleView(root);
+        try {
+          const b2bId = b.getAttribute('data-seat-adj');
+          const deltaClients = Number(b.getAttribute('data-delta'));
+          const res = await apiAction('master.quickLicenseAdjust', { b2bId, deltaClients });
+          showToast(`Cupo actualizado: ${res.company.maxClients} clientes máximos para ${res.company.siglas}.`);
+          renderMasterConsoleView(root);
+        } catch (_) {}
       };
     });
 
     body.querySelectorAll('[data-toggle-susp]').forEach(b => {
       b.onclick = async () => {
-        const b2bId = b.getAttribute('data-toggle-susp');
-        const status = b.getAttribute('data-next');
-        await apiAction('master.quickLicenseAdjust', { b2bId, status });
-        showToast(`Estado de empresa actualizado a ${status.toUpperCase()}.`);
-        renderMasterConsoleView(root);
+        try {
+          const b2bId = b.getAttribute('data-toggle-susp');
+          const status = b.getAttribute('data-next');
+          await apiAction('master.quickLicenseAdjust', { b2bId, status });
+          showToast(`Estado de empresa actualizado a ${status.toUpperCase()}.`);
+          renderMasterConsoleView(root);
+        } catch (_) {}
       };
     });
 
     body.querySelectorAll('[data-imp-email]').forEach(b => {
       b.onclick = async () => {
-        const res = await apiAction('auth.impersonate', { targetEmail: b.getAttribute('data-imp-email') });
-        showToast(`Supervisando en vivo como: ${res.user.nombre}`);
-        routeAfterLogin(res.user);
+        try {
+          const res = await apiAction('auth.impersonate', { targetEmail: b.getAttribute('data-imp-email') });
+          showToast(`Supervisando en vivo como: ${res.user.nombre}`);
+          routeAfterLogin(res.user);
+        } catch (_) {}
       };
     });
 
     const openCompanyConfigModal = (comp = null) => {
       const allPublicCourses = db.courses.filter(x => !x.ownerB2B || x.ownerB2B === comp?.id);
       openModal(`
-        <h3 style="font-size:1.22rem;font-weight:900;margin-bottom:0.9rem">${comp ? `Configurar Licencia SaaS — ${comp.nombre}` : 'Alta de Nueva Empresa Cliente B2B'}</h3>
+        <h3 style="font-size:1.22rem;font-weight:900;margin-bottom:0.9rem">${comp ? `Configurar Licencia SaaS — ${escapeHTML(comp.nombre)}` : 'Alta de Nueva Empresa Cliente B2B'}</h3>
         <div class="form-grid-2">
-          <div class="form-group"><label>Razón Social *</label><input type="text" class="form-control" id="mc-nombre" value="${comp?.nombre || ''}" placeholder="Ej: Minera Las Bambas S.A."></div>
-          <div class="form-group"><label>RUC *</label><input type="text" class="form-control" id="mc-ruc" value="${comp?.ruc || ''}" placeholder="20100000001"></div>
+          <div class="form-group"><label>Razón Social *</label><input type="text" class="form-control" id="mc-nombre" value="${escapeHTML(comp?.nombre || '')}" placeholder="Ej: Minera Las Bambas S.A."></div>
+          <div class="form-group"><label>RUC *</label><input type="text" class="form-control" id="mc-ruc" value="${escapeHTML(comp?.ruc || '')}" placeholder="20100000001"></div>
         </div>
         <div class="form-grid-3">
-          <div class="form-group"><label>Siglas</label><input type="text" class="form-control" id="mc-siglas" value="${comp?.siglas || ''}" placeholder="BAMBAS"></div>
-          <div class="form-group"><label>Correo Admin Empresa *</label><input type="email" class="form-control" id="mc-email" value="${comp?.contactoEmail || ''}" placeholder="empresa@cliente.pe"></div>
-          <div class="form-group"><label>Color Marca</label><input type="color" class="form-control" id="mc-color" value="${comp?.themeColor || '#059669'}" style="height:39px;padding:3px"></div>
+          <div class="form-group"><label>Siglas</label><input type="text" class="form-control" id="mc-siglas" value="${escapeHTML(comp?.siglas || '')}" placeholder="BAMBAS"></div>
+          <div class="form-group"><label>Correo Admin Empresa *</label><input type="email" class="form-control" id="mc-email" value="${escapeHTML(comp?.contactoEmail || '')}" placeholder="empresa@cliente.pe"></div>
+          <div class="form-group"><label>Color Marca</label><input type="color" class="form-control" id="mc-color" value="${escapeHTML(comp?.themeColor || '#059669')}" style="height:39px;padding:3px"></div>
         </div>
         <div class="form-grid-3">
           <div class="form-group"><label>Plan Contratado</label>
             <select class="form-control" id="mc-plan">
-              ${db.plans.map(p => `<option value="${p.nombre}" ${comp?.plan === p.nombre ? 'selected' : ''}>${p.nombre}</option>`).join('')}
+              ${db.plans.map(p => `<option value="${escapeHTML(p.nombre)}" ${comp?.plan === p.nombre ? 'selected' : ''}>${escapeHTML(p.nombre)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group"><label>Estado Licencia</label>
@@ -252,15 +260,18 @@ export function renderMasterConsoleView(root) {
               ${['activa', 'por_vencer', 'trial', 'suspendida'].map(s => `<option value="${s}" ${comp?.status === s ? 'selected' : ''}>${s.toUpperCase()}</option>`).join('')}
             </select>
           </div>
-          <div class="form-group"><label>Vencimiento Licencia</label><input type="date" class="form-control" id="mc-end" value="${comp?.licenseEnd || '2027-12-31'}"></div>
+          <div class="form-group"><label>Vencimiento Licencia</label><input type="date" class="form-control" id="mc-end" value="${escapeHTML(comp?.licenseEnd || '2027-12-31')}"></div>
         </div>
 
         <div style="background:var(--bg-subtle);padding:0.9rem;border-radius:10px;margin-bottom:0.9rem">
           <div style="font-weight:800;font-size:0.8rem;margin-bottom:0.55rem;color:var(--primary)">CUOTAS Y LÍMITES ESTRICTOS CONTROLADOS POR MASTER</div>
-          <div class="form-grid-3">
-            <div class="form-group" style="margin-bottom:0"><label>Máximo Clientes / Alumnos</label><input type="number" class="form-control" id="mc-max-cli" value="${comp?.maxClients ?? 50}"></div>
-            <div class="form-group" style="margin-bottom:0"><label>Máximo Instructores Staff</label><input type="number" class="form-control" id="mc-max-stf" value="${comp?.maxStaff ?? 5}"></div>
-            <div class="form-group" style="margin-bottom:0"><label>MRR Mensual (${db.settings.currency})</label><input type="number" class="form-control" id="mc-mrr" value="${comp?.mrr ?? 1290}"></div>
+          <div class="form-grid-2">
+            <div class="form-group"><label>Máximo Clientes / Alumnos</label><input type="number" class="form-control" id="mc-max-cli" value="${comp?.maxClients ?? 50}"></div>
+            <div class="form-group"><label>Máximo Instructores Staff</label><input type="number" class="form-control" id="mc-max-stf" value="${comp?.maxStaff ?? 5}"></div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group" style="margin-bottom:0"><label>Máx. Cursos Propios In-House</label><input type="number" class="form-control" id="mc-max-crs" value="${comp?.maxCourses ?? 10}"></div>
+            <div class="form-group" style="margin-bottom:0"><label>MRR Mensual (${escapeHTML(db.settings.currency)})</label><input type="number" class="form-control" id="mc-mrr" value="${comp?.mrr ?? 1290}"></div>
           </div>
         </div>
 
@@ -277,40 +288,42 @@ export function renderMasterConsoleView(root) {
         <div style="font-weight:800;font-size:0.8rem;margin-bottom:0.45rem">CURSOS DEL CATÁLOGO MAESTRO AUTORIZADOS</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.35rem;max-height:130px;overflow-y:auto;padding:0.6rem;border:1px solid var(--border);border-radius:8px;margin-bottom:1rem;font-size:0.78rem">
           ${allPublicCourses.map(crs => `
-            <label><input type="checkbox" class="chk-allowed-crs" value="${crs.id}" ${(!comp || (comp.allowedCourses || []).includes(crs.id)) ? 'checked' : ''}> ${crs.titulo}</label>
+            <label><input type="checkbox" class="chk-allowed-crs" value="${escapeHTML(crs.id)}" ${(!comp || (comp.allowedCourses || []).includes(crs.id)) ? 'checked' : ''}> ${escapeHTML(crs.titulo)}</label>
           `).join('')}
         </div>
 
-        <button class="btn btn-primary" id="btn-mc-save-all" style="width:100%"><i class="tabler-device-floppy"></i> Guardar Gobierno de Empresa</button>
+        <button class="btn btn-primary" id="btn-mc-save-all" style="width:100%"><i class="ti ti-device-floppy"></i> Guardar Gobierno de Empresa</button>
       `, true);
 
       document.getElementById('btn-mc-save-all').onclick = async () => {
-        const allowedCourses = [...document.querySelectorAll('.chk-allowed-crs:checked')].map(el => el.value);
-        await apiAction('master.saveCompany', {
-          id: comp?.id || null,
-          nombre: document.getElementById('mc-nombre').value,
-          ruc: document.getElementById('mc-ruc').value,
-          siglas: document.getElementById('mc-siglas').value,
-          contactoEmail: document.getElementById('mc-email').value,
-          themeColor: document.getElementById('mc-color').value,
-          plan: document.getElementById('mc-plan').value,
-          status: document.getElementById('mc-status').value,
-          licenseEnd: document.getElementById('mc-end').value,
-          maxClients: document.getElementById('mc-max-cli').value,
-          maxStaff: document.getElementById('mc-max-stf').value,
-          maxCourses: comp?.maxCourses ?? 15,
-          mrr: document.getElementById('mc-mrr').value,
-          habilitarPrecios: document.getElementById('f-precios').checked,
-          habilitarExamenes: document.getElementById('f-exam').checked,
-          habilitarCertificadosCIP: document.getElementById('f-cip').checked,
-          habilitarBovedaExterna: document.getElementById('f-vault').checked,
-          habilitarCursosPropios: document.getElementById('f-inhouse').checked,
-          habilitarWhiteLabel: document.getElementById('f-wl').checked,
-          allowedCourses
-        });
-        closeModal();
-        showToast('Licencia y cuotas corporativas guardadas.');
-        renderMasterConsoleView(root);
+        try {
+          const allowedCourses = [...document.querySelectorAll('.chk-allowed-crs:checked')].map(el => el.value);
+          await apiAction('master.saveCompany', {
+            id: comp?.id || null,
+            nombre: document.getElementById('mc-nombre').value,
+            ruc: document.getElementById('mc-ruc').value,
+            siglas: document.getElementById('mc-siglas').value,
+            contactoEmail: document.getElementById('mc-email').value,
+            themeColor: document.getElementById('mc-color').value,
+            plan: document.getElementById('mc-plan').value,
+            status: document.getElementById('mc-status').value,
+            licenseEnd: document.getElementById('mc-end').value,
+            maxClients: document.getElementById('mc-max-cli').value,
+            maxStaff: document.getElementById('mc-max-stf').value,
+            maxCourses: document.getElementById('mc-max-crs').value,
+            mrr: document.getElementById('mc-mrr').value,
+            habilitarPrecios: document.getElementById('f-precios').checked,
+            habilitarExamenes: document.getElementById('f-exam').checked,
+            habilitarCertificadosCIP: document.getElementById('f-cip').checked,
+            habilitarBovedaExterna: document.getElementById('f-vault').checked,
+            habilitarCursosPropios: document.getElementById('f-inhouse').checked,
+            habilitarWhiteLabel: document.getElementById('f-wl').checked,
+            allowedCourses
+          });
+          closeModal();
+          showToast('Licencia y cuotas corporativas guardadas.');
+          renderMasterConsoleView(root);
+        } catch (_) {}
       };
     };
 
@@ -321,57 +334,56 @@ export function renderMasterConsoleView(root) {
     return;
   }
 
-  // MODULE 3: SAAS PLANS BUILDER
   if (appState.masterTab === 'plans') {
     body.innerHTML = `
       <div class="form-grid-3">
         ${db.plans.map(p => `
           <div class="card">
-            <h3 style="font-size:1.15rem;font-weight:900;margin-bottom:0.75rem">${p.nombre}</h3>
-            <div class="form-group"><label>Tarifa Mensual (${db.settings.currency})</label><input type="number" class="form-control" id="pl-price-${p.id}" value="${p.precioMensual}"></div>
-            <div class="form-group"><label>Cupos de Clientes Incluidos</label><input type="number" class="form-control" id="pl-cli-${p.id}" value="${p.maxClientsDefault}"></div>
+            <h3 style="font-size:1.15rem;font-weight:900;margin-bottom:0.75rem">${escapeHTML(p.nombre)}</h3>
+            <div class="form-group"><label>Tarifa Mensual (${escapeHTML(db.settings.currency)})</label><input type="number" class="form-control" id="pl-price-${escapeHTML(p.id)}" value="${p.precioMensual}"></div>
+            <div class="form-group"><label>Cupos de Clientes Incluidos</label><input type="number" class="form-control" id="pl-cli-${escapeHTML(p.id)}" value="${p.maxClientsDefault}"></div>
             <div class="form-grid-2">
-              <div class="form-group"><label>Máx. Instructores</label><input type="number" class="form-control" id="pl-stf-${p.id}" value="${p.maxStaffDefault}"></div>
-              <div class="form-group"><label>Comisión B2C (%)</label><input type="number" class="form-control" id="pl-com-${p.id}" value="${p.commissionPct}"></div>
+              <div class="form-group"><label>Máx. Instructores</label><input type="number" class="form-control" id="pl-stf-${escapeHTML(p.id)}" value="${p.maxStaffDefault}"></div>
+              <div class="form-group"><label>Comisión B2C (%)</label><input type="number" class="form-control" id="pl-com-${escapeHTML(p.id)}" value="${p.commissionPct}"></div>
             </div>
-            <button class="btn btn-primary btn-sm" data-save-plan="${p.id}" style="width:100%"><i class="tabler-device-floppy"></i> Actualizar Plan</button>
+            <button class="btn btn-primary btn-sm" data-save-plan="${escapeHTML(p.id)}" style="width:100%"><i class="ti ti-device-floppy"></i> Actualizar Plan</button>
           </div>
         `).join('')}
       </div>
     `;
     body.querySelectorAll('[data-save-plan]').forEach(b => {
       b.onclick = async () => {
-        const id = b.getAttribute('data-save-plan');
-        const orig = db.plans.find(x => x.id === id);
-        await apiAction('master.savePlan', {
-          id,
-          nombre: orig.nombre,
-          precioMensual: document.getElementById(`pl-price-${id}`).value,
-          maxClientsDefault: document.getElementById(`pl-cli-${id}`).value,
-          maxStaffDefault: document.getElementById(`pl-stf-${id}`).value,
-          maxCoursesDefault: orig.maxCoursesDefault,
-          commissionPct: document.getElementById(`pl-com-${id}`).value
-        });
-        showToast('Plan SaaS actualizado.');
-        renderMasterConsoleView(root);
+        try {
+          const id = b.getAttribute('data-save-plan');
+          const orig = db.plans.find(x => x.id === id);
+          await apiAction('master.savePlan', {
+            id,
+            nombre: orig.nombre,
+            precioMensual: document.getElementById(`pl-price-${id}`).value,
+            maxClientsDefault: document.getElementById(`pl-cli-${id}`).value,
+            maxStaffDefault: document.getElementById(`pl-stf-${id}`).value,
+            maxCoursesDefault: orig.maxCoursesDefault,
+            commissionPct: document.getElementById(`pl-com-${id}`).value
+          });
+          showToast('Plan SaaS actualizado.');
+          renderMasterConsoleView(root);
+        } catch (_) {}
       };
     });
     return;
   }
 
-  // MODULE 4: MASTER CATALOG & CLASS BUILDER
   if (appState.masterTab === 'courses') {
     openCourseBuilderSection(body, db.courses, true, () => renderMasterConsoleView(root));
     return;
   }
 
-  // MODULE 5: FINANCE, ORDERS & COUPONS
   if (appState.masterTab === 'finance') {
     const s = db.settings;
     body.innerHTML = `
       <div class="form-grid-2" style="margin-bottom:1.25rem;align-items:start">
         <div class="card">
-          <h3 class="card-title" style="margin-bottom:0.85rem"><i class="tabler-coin"></i> Divisa, Impuestos (IGV) y Campaña Cyber</h3>
+          <h3 class="card-title" style="margin-bottom:0.85rem"><i class="ti ti-coin"></i> Divisa, Impuestos (IGV) y Campaña Cyber</h3>
           <div class="form-grid-3">
             <div class="form-group"><label>Moneda Base</label>
               <select class="form-control" id="fin-curr">
@@ -384,23 +396,23 @@ export function renderMasterConsoleView(root) {
           <label style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.9rem;font-weight:700;font-size:0.84rem">
             <input type="checkbox" id="fin-tax-chk" ${s.enableTax ? 'checked' : ''}> Desglosar IGV automáticamente en pasarela y boletas PDF
           </label>
-          <button class="btn btn-primary" id="btn-fin-save"><i class="tabler-device-floppy"></i> Guardar Parámetros Financieros</button>
+          <button class="btn btn-primary" id="btn-fin-save"><i class="ti ti-device-floppy"></i> Guardar Parámetros Financieros</button>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <h3 class="card-title"><i class="tabler-ticket"></i> Cupones de Descuento</h3>
+            <h3 class="card-title"><i class="ti ti-ticket"></i> Cupones de Descuento</h3>
           </div>
           <div style="display:flex;gap:0.45rem;margin-bottom:0.85rem">
             <input type="text" class="form-control" id="cp-code" placeholder="CÓDIGO (Ej: MASTER40)" style="text-transform:uppercase">
-            <input type="number" class="form-control" id="cp-val" placeholder="%" value="30" style="width:90px">
+            <input type="number" class="form-control" id="cp-val" placeholder="%" min="1" max="100" value="30" style="width:90px">
             <button class="btn btn-primary" id="btn-cp-add">+ Crear</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:0.45rem">
             ${(db.coupons || []).map(cp => `
               <div style="display:flex;justify-content:space-between;align-items:center;padding:0.55rem 0.8rem;background:var(--bg-subtle);border-radius:8px">
-                <span><code style="font-weight:900;color:var(--primary)">${cp.code}</code> — <strong>${cp.value}% OFF</strong></span>
-                <button class="btn-icon" data-del-cp="${cp.code}"><i class="tabler-trash" style="color:var(--danger)"></i></button>
+                <span><code style="font-weight:900;color:var(--primary)">${escapeHTML(cp.code)}</code> — <strong>${cp.value}% OFF</strong> <small style="color:var(--text-muted)">(${cp.usos || 0}/${cp.maxUsos || '∞'})</small></span>
+                <button class="btn-icon" data-del-cp="${escapeHTML(cp.code)}"><i class="ti ti-trash" style="color:var(--danger)"></i></button>
               </div>
             `).join('')}
           </div>
@@ -408,22 +420,24 @@ export function renderMasterConsoleView(root) {
       </div>
 
       <div class="card">
-        <div class="card-header"><h3 class="card-title"><i class="tabler-receipt"></i> Conciliación Global de Pedidos B2C (${orders.length})</h3></div>
+        <div class="card-header"><h3 class="card-title"><i class="ti ti-receipt"></i> Conciliación Global de Pedidos B2C (${orders.length})</h3></div>
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Pedido</th><th>Cliente</th><th>Programa(s)</th><th>Importe</th><th>Método</th><th>Estado</th><th>Acciones</th></tr></thead>
             <tbody>
               ${orders.map(o => `
                 <tr>
-                  <td><strong>${o.id}</strong></td>
-                  <td>${o.cliente}<div style="font-size:0.72rem;color:var(--text-muted)">${o.email}</div></td>
-                  <td>${o.cursos.join(', ')}</td>
-                  <td><strong>${o.moneda} ${Number(o.total).toFixed(2)}</strong></td>
-                  <td>${o.metodo}</td>
-                  <td><span class="badge-pill ${o.estado === 'COMPLETADO' ? 'badge-ok' : 'badge-warn'}">${o.estado}</span></td>
-                  <td style="display:flex;gap:0.35rem">
-                    ${o.estado === 'PENDIENTE' ? `<button class="btn btn-sm btn-primary" data-app-ord="${o.id}">Aprobar Pago</button>` : ''}
-                    <button class="btn-icon" data-dl-ord="${o.id}" title="Comprobante PDF"><i class="tabler-file-download"></i></button>
+                  <td><strong>${escapeHTML(o.id)}</strong></td>
+                  <td>${escapeHTML(o.cliente)}<div style="font-size:0.72rem;color:var(--text-muted)">${escapeHTML(o.email)}</div></td>
+                  <td>${escapeHTML((o.cursos || []).join(', '))}</td>
+                  <td><strong>${escapeHTML(o.moneda)} ${Number(o.total || 0).toFixed(2)}</strong></td>
+                  <td>${escapeHTML(o.metodo)}</td>
+                  <td><span class="badge-pill ${o.estado === 'COMPLETADO' ? 'badge-ok' : 'badge-warn'}">${escapeHTML(o.estado)}</span></td>
+                  <td>
+                    <div style="display:flex;gap:0.35rem;align-items:center">
+                      ${o.estado === 'PENDIENTE' ? `<button class="btn btn-sm btn-primary" data-app-ord="${escapeHTML(o.id)}">Aprobar Pago</button>` : ''}
+                      <button class="btn-icon" data-dl-ord="${escapeHTML(o.id)}" title="Comprobante PDF"><i class="ti ti-file-download"></i></button>
+                    </div>
                   </td>
                 </tr>
               `).join('')}
@@ -434,34 +448,43 @@ export function renderMasterConsoleView(root) {
     `;
 
     document.getElementById('btn-fin-save').onclick = async () => {
-      await apiAction('master.saveSettings', {
-        currency: document.getElementById('fin-curr').value,
-        taxRate: Number(document.getElementById('fin-tax').value),
-        globalDiscount: Number(document.getElementById('fin-cyber').value),
-        enableTax: document.getElementById('fin-tax-chk').checked
-      });
-      showToast('Configuración financiera global actualizada.');
-      renderMasterConsoleView(root);
+      try {
+        await apiAction('master.saveSettings', {
+          currency: document.getElementById('fin-curr').value,
+          taxRate: Number(document.getElementById('fin-tax').value),
+          globalDiscount: Math.max(0, Math.min(90, Number(document.getElementById('fin-cyber').value) || 0)),
+          enableTax: document.getElementById('fin-tax-chk').checked
+        });
+        showToast('Configuración financiera global actualizada.');
+        renderMasterConsoleView(root);
+      } catch (_) {}
     };
     document.getElementById('btn-cp-add').onclick = async () => {
-      const code = document.getElementById('cp-code').value.trim();
-      const value = document.getElementById('cp-val').value;
-      if (!code) return;
-      await apiAction('master.saveCoupon', { action: 'add', code, value });
-      showToast('Cupón creado.');
-      renderMasterConsoleView(root);
+      try {
+        await apiAction('master.saveCoupon', {
+          action: 'add',
+          code: document.getElementById('cp-code').value,
+          value: document.getElementById('cp-val').value
+        });
+        showToast('Cupón creado.');
+        renderMasterConsoleView(root);
+      } catch (_) {}
     };
     body.querySelectorAll('[data-del-cp]').forEach(b => {
       b.onclick = async () => {
-        await apiAction('master.saveCoupon', { action: 'delete', code: b.getAttribute('data-del-cp') });
-        renderMasterConsoleView(root);
+        try {
+          await apiAction('master.saveCoupon', { action: 'delete', code: b.getAttribute('data-del-cp') });
+          renderMasterConsoleView(root);
+        } catch (_) {}
       };
     });
     body.querySelectorAll('[data-app-ord]').forEach(b => {
       b.onclick = async () => {
-        await apiAction('master.handleOrder', { id: b.getAttribute('data-app-ord'), estado: 'COMPLETADO' });
-        showToast('Pago conciliado y cursos habilitados al alumno.');
-        renderMasterConsoleView(root);
+        try {
+          await apiAction('master.handleOrder', { id: b.getAttribute('data-app-ord'), estado: 'COMPLETADO' });
+          showToast('Pago conciliado y cursos habilitados al alumno.');
+          renderMasterConsoleView(root);
+        } catch (_) {}
       };
     });
     body.querySelectorAll('[data-dl-ord]').forEach(b => {
@@ -470,13 +493,12 @@ export function renderMasterConsoleView(root) {
     return;
   }
 
-  // MODULE 6: B2B QUOTES APPROVAL (Auto-increments maxClients!)
   if (appState.masterTab === 'quotes') {
     body.innerHTML = `
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title"><i class="tabler-file-analytics"></i> Bandeja de Aprobación de Lotes de Licencias B2B</h3>
+            <h3 class="card-title"><i class="ti ti-file-analytics"></i> Bandeja de Aprobación de Lotes de Licencias B2B</h3>
             <p style="font-size:0.8rem;color:var(--text-muted)">Al aprobar una cotización, los cupos solicitados se suman automáticamente al límite de clientes (<code>maxClients</code>) de la empresa.</p>
           </div>
         </div>
@@ -486,15 +508,17 @@ export function renderMasterConsoleView(root) {
             <tbody>
               ${quotes.map(q => `
                 <tr>
-                  <td><strong>${q.id}</strong><div style="font-size:0.72rem;color:var(--text-muted)">${q.fecha}</div></td>
-                  <td><strong>${q.empresa}</strong><div style="font-size:0.72rem;color:var(--text-muted)">${q.contacto}</div></td>
-                  <td>${q.curso}</td>
+                  <td><strong>${escapeHTML(q.id)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">${escapeHTML(q.fecha)}</div></td>
+                  <td><strong>${escapeHTML(q.empresa)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">${escapeHTML(q.contacto)}</div></td>
+                  <td>${escapeHTML(q.curso)}</td>
                   <td><span class="badge-pill badge-info">+${q.licencias} clientes</span></td>
                   <td><strong>${formatMoney(q.total)}</strong></td>
-                  <td><span class="badge-pill ${q.estado === 'aprobada' ? 'badge-ok' : 'badge-warn'}">${q.estado.toUpperCase()}</span></td>
-                  <td style="display:flex;gap:0.4rem">
-                    ${q.estado === 'pendiente' ? `<button class="btn btn-sm btn-primary" data-m-app-q="${q.id}"><i class="tabler-check"></i> Aprobar y Sumar +${q.licencias} Cupos</button>` : ''}
-                    <button class="btn-icon" data-m-dl-q="${q.id}" title="Propuesta PDF"><i class="tabler-file-download"></i></button>
+                  <td><span class="badge-pill ${q.estado === 'aprobada' ? 'badge-ok' : 'badge-warn'}">${escapeHTML((q.estado || 'pendiente').toUpperCase())}</span></td>
+                  <td>
+                    <div style="display:flex;gap:0.4rem;align-items:center">
+                      ${q.estado === 'pendiente' ? `<button class="btn btn-sm btn-primary" data-m-app-q="${escapeHTML(q.id)}"><i class="ti ti-check"></i> Aprobar y Sumar +${q.licencias} Cupos</button>` : ''}
+                      <button class="btn-icon" data-m-dl-q="${escapeHTML(q.id)}" title="Propuesta PDF"><i class="ti ti-file-download"></i></button>
+                    </div>
                   </td>
                 </tr>
               `).join('')}
@@ -505,9 +529,11 @@ export function renderMasterConsoleView(root) {
     `;
     body.querySelectorAll('[data-m-app-q]').forEach(b => {
       b.onclick = async () => {
-        await apiAction('master.handleQuote', { id: b.getAttribute('data-m-app-q'), action: 'approve' });
-        showToast('Cotización aprobada y cupos de clientes incrementados automáticamente.');
-        renderMasterConsoleView(root);
+        try {
+          await apiAction('master.handleQuote', { id: b.getAttribute('data-m-app-q'), action: 'approve' });
+          showToast('Cotización aprobada y cupos de clientes incrementados automáticamente.');
+          renderMasterConsoleView(root);
+        } catch (_) {}
       };
     });
     body.querySelectorAll('[data-m-dl-q]').forEach(b => {
@@ -516,61 +542,69 @@ export function renderMasterConsoleView(root) {
     return;
   }
 
-  // MODULE 7: CERTIFICATES GOVERNANCE & CIP AUTHORITIES
   if (appState.masterTab === 'certs') {
-    const auth = db.settings.authorities;
+    const auth = db.settings?.authorities || {};
     body.innerHTML = `
       <div class="card" style="margin-bottom:1.25rem">
-        <h3 class="card-title" style="margin-bottom:0.85rem"><i class="tabler-signature"></i> Autoridades Firmantes Oficiales (Certificados Institucionales y Convenio CIP)</h3>
+        <h3 class="card-title" style="margin-bottom:0.85rem"><i class="ti ti-signature"></i> Autoridades Firmantes Oficiales (Certificados Institucionales y Convenio CIP)</h3>
         <div class="form-grid-3">
-          <div class="form-group"><label>Gerente General</label><input type="text" class="form-control" id="au-ger" value="${auth.gerente}"></div>
-          <div class="form-group"><label>Directora Académica</label><input type="text" class="form-control" id="au-dir" value="${auth.directora}"></div>
-          <div class="form-group"><label>Decano Colegio de Ingenieros (CIP)</label><input type="text" class="form-control" id="au-dec" value="${auth.decano}"></div>
+          <div class="form-group"><label>Gerente General</label><input type="text" class="form-control" id="au-ger" value="${escapeHTML(auth.gerente || '')}"></div>
+          <div class="form-group"><label>Directora Académica</label><input type="text" class="form-control" id="au-dir" value="${escapeHTML(auth.directora || '')}"></div>
+          <div class="form-group"><label>Decano Colegio de Ingenieros (CIP)</label><input type="text" class="form-control" id="au-dec" value="${escapeHTML(auth.decano || '')}"></div>
         </div>
-        <button class="btn btn-primary btn-sm" id="btn-au-save"><i class="tabler-device-floppy"></i> Actualizar Firmas</button>
+        <button class="btn btn-primary btn-sm" id="btn-au-save"><i class="ti ti-device-floppy"></i> Actualizar Firmas</button>
       </div>
 
       <div class="card">
-        <div class="card-header"><h3 class="card-title"><i class="tabler-certificate"></i> Registro Maestro y Auditoría de Certificados Emitidos (${certs.length})</h3></div>
+        <div class="card-header"><h3 class="card-title"><i class="ti ti-certificate"></i> Registro Maestro y Auditoría de Certificados Emitidos (${certs.length})</h3></div>
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Código Oficial</th><th>Titular / DNI</th><th>Programa</th><th>Horas / Nota</th><th>Estado</th><th>Gobierno Master</th></tr></thead>
             <tbody>
-              ${certs.map(ct => `
-                <tr>
-                  <td><code style="font-size:0.74rem;font-weight:800;color:var(--primary)">${ct.code}</code></td>
-                  <td><strong>${ct.estudiante}</strong><div style="font-size:0.72rem;color:var(--text-muted)">DNI: ${ct.dni}</div></td>
-                  <td>${ct.curso}</td>
-                  <td>${ct.horas}h • <strong>${ct.nota}/20</strong></td>
-                  <td><span class="badge-pill ${ct.estado === 'vigente' ? 'badge-ok' : 'badge-err'}">${ct.estado.toUpperCase()}</span></td>
-                  <td style="display:flex;gap:0.4rem">
-                    <button class="btn btn-sm ${ct.estado === 'vigente' ? 'btn-danger' : 'btn-primary'}" data-rev-cert="${ct.code}">
-                      ${ct.estado === 'vigente' ? 'Revocar' : 'Reactivar'}
-                    </button>
-                    <button class="btn-icon" data-dl-mcert="${ct.code}" title="Descargar PDF"><i class="tabler-download"></i></button>
-                  </td>
-                </tr>
-              `).join('')}
+              ${certs.map(ct => {
+                const st = (ct.estado || 'vigente').toUpperCase();
+                return `
+                  <tr>
+                    <td><code style="font-size:0.74rem;font-weight:800;color:var(--primary)">${escapeHTML(ct.code)}</code></td>
+                    <td><strong>${escapeHTML(ct.estudiante)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">DNI: ${escapeHTML(ct.dni)}</div></td>
+                    <td>${escapeHTML(ct.curso)}</td>
+                    <td>${ct.horas || 150}h • <strong>${ct.nota}/20</strong></td>
+                    <td><span class="badge-pill ${ct.estado === 'vigente' ? 'badge-ok' : 'badge-err'}">${st}</span></td>
+                    <td>
+                      <div style="display:flex;gap:0.4rem;align-items:center">
+                        <button class="btn btn-sm ${ct.estado === 'vigente' ? 'btn-danger' : 'btn-primary'}" data-rev-cert="${escapeHTML(ct.code)}">
+                          ${ct.estado === 'vigente' ? 'Revocar' : 'Reactivar'}
+                        </button>
+                        <button class="btn-icon" data-dl-mcert="${escapeHTML(ct.code)}" title="Descargar PDF"><i class="ti ti-download"></i></button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
             </tbody>
           </table>
         </div>
       </div>
     `;
     document.getElementById('btn-au-save').onclick = async () => {
-      await apiAction('master.saveSettings', {
-        authorities: {
-          gerente: document.getElementById('au-ger').value,
-          directora: document.getElementById('au-dir').value,
-          decano: document.getElementById('au-dec').value
-        }
-      });
-      showToast('Autoridades firmantes actualizadas.');
+      try {
+        await apiAction('master.saveSettings', {
+          authorities: {
+            gerente: document.getElementById('au-ger').value,
+            directora: document.getElementById('au-dir').value,
+            decano: document.getElementById('au-dec').value
+          }
+        });
+        showToast('Autoridades firmantes actualizadas.');
+      } catch (_) {}
     };
     body.querySelectorAll('[data-rev-cert]').forEach(b => {
       b.onclick = async () => {
-        await apiAction('master.toggleCertificateStatus', { code: b.getAttribute('data-rev-cert') });
-        showToast('Estado del certificado actualizado.');
-        renderMasterConsoleView(root);
+        try {
+          await apiAction('master.toggleCertificateStatus', { code: b.getAttribute('data-rev-cert') });
+          showToast('Estado del certificado actualizado.');
+          renderMasterConsoleView(root);
+        } catch (_) {}
       };
     });
     body.querySelectorAll('[data-dl-mcert]').forEach(b => {
@@ -579,13 +613,12 @@ export function renderMasterConsoleView(root) {
     return;
   }
 
-  // MODULE 8: GLOBAL USERS, LIVE IMPERSONATION & IMMUTABLE AUDIT LOGS
   if (appState.masterTab === 'users') {
     body.innerHTML = `
       <div class="card" style="margin-bottom:1.25rem">
         <div class="card-header">
           <div>
-            <h3 class="card-title"><i class="tabler-users"></i> Directorio Global de Cuentas y Modo Supervisión en Vivo (${users.length})</h3>
+            <h3 class="card-title"><i class="ti ti-users"></i> Directorio Global de Cuentas y Modo Supervisión en Vivo (${users.length})</h3>
             <p style="font-size:0.8rem;color:var(--text-muted)">Inspecciona en tiempo real el portal exacto de cualquier empresa, colaborador o estudiante sin perder tu sesión Master.</p>
           </div>
         </div>
@@ -595,16 +628,18 @@ export function renderMasterConsoleView(root) {
             <tbody>
               ${users.map(u => `
                 <tr>
-                  <td><strong>${u.nombre} ${u.apellido}</strong><div style="font-size:0.72rem;color:var(--text-muted)">DNI: ${u.dni || '-'}</div></td>
-                  <td><code>${u.email}</code></td>
-                  <td><span class="badge-pill ${u.rol === 'master' ? 'badge-warn' : (u.rol === 'empresa' ? 'badge-info' : 'badge-ok')}">${u.rol.toUpperCase()}</span></td>
-                  <td>${u.b2bId ? (db.b2b[u.b2bId]?.siglas || u.b2bId) : 'Independiente / Global'}</td>
+                  <td><strong>${escapeHTML(u.nombre)} ${escapeHTML(u.apellido)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">DNI: ${escapeHTML(u.dni || '-')}</div></td>
+                  <td><code>${escapeHTML(u.email)}</code></td>
+                  <td><span class="badge-pill ${u.rol === 'master' ? 'badge-warn' : (u.rol === 'empresa' ? 'badge-info' : 'badge-ok')}">${escapeHTML((u.rol || '').toUpperCase())}</span></td>
+                  <td>${u.b2bId ? escapeHTML(db.b2b[u.b2bId]?.siglas || u.b2bId) : 'Independiente / Global'}</td>
                   <td><span class="badge-pill ${u.activo !== false ? 'badge-ok' : 'badge-err'}">${u.activo !== false ? 'ACTIVO' : 'BLOQUEADO'}</span></td>
-                  <td style="display:flex;gap:0.4rem">
-                    ${u.rol !== 'master' ? `
-                      <button class="btn btn-sm btn-secondary" data-imp-user="${u.email}"><i class="tabler-eye"></i> Ver como usuario</button>
-                      <button class="btn btn-sm ${u.activo !== false ? 'btn-danger' : 'btn-primary'}" data-toggle-u="${u.email}">${u.activo !== false ? 'Bloquear' : 'Activar'}</button>
-                    ` : `<span style="font-size:0.75rem;color:var(--text-muted);font-weight:700">Titular Master Protegido</span>`}
+                  <td>
+                    <div style="display:flex;gap:0.4rem;align-items:center">
+                      ${u.rol !== 'master' ? `
+                        <button class="btn btn-sm btn-secondary" data-imp-user="${escapeHTML(u.email)}"><i class="ti ti-eye"></i> Ver como usuario</button>
+                        <button class="btn btn-sm ${u.activo !== false ? 'btn-danger' : 'btn-primary'}" data-toggle-u="${escapeHTML(u.email)}">${u.activo !== false ? 'Bloquear' : 'Activar'}</button>
+                      ` : `<span style="font-size:0.75rem;color:var(--text-muted);font-weight:700">Titular Master Protegido</span>`}
+                    </div>
                   </td>
                 </tr>
               `).join('')}
@@ -614,18 +649,18 @@ export function renderMasterConsoleView(root) {
       </div>
 
       <div class="card">
-        <div class="card-header"><h3 class="card-title"><i class="tabler-shield-Search"></i> Bitácora Completa de Auditoría (${(db.auditLogs || []).length} registros)</h3></div>
+        <div class="card-header"><h3 class="card-title"><i class="ti ti-shield-search"></i> Bitácora Completa de Auditoría (${(db.auditLogs || []).length} registros)</h3></div>
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Fecha / Hora</th><th>Actor</th><th>Rol</th><th>Acción</th><th>Detalle</th></tr></thead>
             <tbody>
               ${(db.auditLogs || []).map(l => `
                 <tr>
-                  <td style="white-space:nowrap;font-family:monospace;font-size:0.76rem">${l.fecha}</td>
-                  <td><code>${l.actor}</code></td>
-                  <td><span class="badge-pill badge-info">${l.rol}</span></td>
-                  <td><strong>${l.accion}</strong></td>
-                  <td>${l.detalle}</td>
+                  <td style="white-space:nowrap;font-family:monospace;font-size:0.76rem">${escapeHTML(l.fecha)}</td>
+                  <td><code>${escapeHTML(l.actor)}</code></td>
+                  <td><span class="badge-pill badge-info">${escapeHTML(l.rol)}</span></td>
+                  <td><strong>${escapeHTML(l.accion)}</strong></td>
+                  <td>${escapeHTML(l.detalle)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -636,15 +671,19 @@ export function renderMasterConsoleView(root) {
 
     body.querySelectorAll('[data-imp-user]').forEach(b => {
       b.onclick = async () => {
-        const res = await apiAction('auth.impersonate', { targetEmail: b.getAttribute('data-imp-user') });
-        showToast(`Modo supervisión activado: ${res.user.email}`);
-        routeAfterLogin(res.user);
+        try {
+          const res = await apiAction('auth.impersonate', { targetEmail: b.getAttribute('data-imp-user') });
+          showToast(`Modo supervisión activado: ${res.user.email}`);
+          routeAfterLogin(res.user);
+        } catch (_) {}
       };
     });
     body.querySelectorAll('[data-toggle-u]').forEach(b => {
       b.onclick = async () => {
-        await apiAction('master.toggleUserActive', { email: b.getAttribute('data-toggle-u') });
-        renderMasterConsoleView(root);
+        try {
+          await apiAction('master.toggleUserActive', { email: b.getAttribute('data-toggle-u') });
+          renderMasterConsoleView(root);
+        } catch (_) {}
       };
     });
   }

@@ -3,6 +3,8 @@
 $port = 3000
 Set-Location $PSScriptRoot
 $dbFile = Join-Path $PSScriptRoot "database.json"
+$rootFull = [System.IO.Path]::GetFullPath($PSScriptRoot)
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Get-DBRaw {
     if (Test-Path $dbFile) {
@@ -75,9 +77,8 @@ while ($listener.IsListening) {
             $reader = New-Object System.IO.StreamReader($request.InputStream, [System.Text.Encoding]::UTF8)
             $body = $reader.ReadToEnd()
             $reader.Close()
-            # Validate JSON before writing
             $null = ConvertFrom-Json $body
-            [System.IO.File]::WriteAllText($dbFile, $body, [System.Text.Encoding]::UTF8)
+            [System.IO.File]::WriteAllText($dbFile, $body, $utf8NoBom)
             Send-JSONObj $response @{ success = $true }
             $response.Close()
             continue
@@ -103,18 +104,29 @@ while ($listener.IsListening) {
             continue
         }
 
-        # Serve static files (including subdirectories like /src/*)
+        if ($path.StartsWith("/api/")) {
+            Send-JSONObj $response @{ error = "Ruta API no encontrada" } 404
+            $response.Close()
+            continue
+        }
+
+        # Serve static files safely with canonical path check
         if ($path -eq "/" -or $path -eq "") {
             $path = "/index.html"
         }
 
         $decodedPath = [System.Uri]::UnescapeDataString($path).TrimStart('/')
-        $cleanPath = $decodedPath.Replace("../", "").Replace("..\", "")
-        $localFile = Join-Path $PSScriptRoot $cleanPath
+        $candidatePath = [System.IO.Path]::GetFullPath((Join-Path $rootFull $decodedPath))
 
-        if (Test-Path $localFile -PathType Leaf) {
-            $bytes = [System.IO.File]::ReadAllBytes($localFile)
-            $ext = [System.IO.Path]::GetExtension($localFile).ToLower()
+        if (-not $candidatePath.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $response.StatusCode = 403
+            $errBytes = [System.Text.Encoding]::UTF8.GetBytes("403 Forbidden")
+            $response.ContentType = "text/plain; charset=utf-8"
+            $response.ContentLength64 = $errBytes.Length
+            $response.OutputStream.Write($errBytes, 0, $errBytes.Length)
+        } elseif (Test-Path $candidatePath -PathType Leaf) {
+            $bytes = [System.IO.File]::ReadAllBytes($candidatePath)
+            $ext = [System.IO.Path]::GetExtension($candidatePath).ToLower()
             $contentType = switch ($ext) {
                 ".html" { "text/html; charset=utf-8" }
                 ".css"  { "text/css; charset=utf-8" }
@@ -130,9 +142,8 @@ while ($listener.IsListening) {
             $response.ContentLength64 = $bytes.Length
             $response.OutputStream.Write($bytes, 0, $bytes.Length)
         } else {
-            # SPA Fallback to index.html for non-API routes
-            $indexFile = Join-Path $PSScriptRoot "index.html"
-            if (-not $cleanPath.Contains(".") -and (Test-Path $indexFile)) {
+            $indexFile = Join-Path $rootFull "index.html"
+            if (-not $decodedPath.Contains(".") -and (Test-Path $indexFile)) {
                 $bytes = [System.IO.File]::ReadAllBytes($indexFile)
                 $response.ContentType = "text/html; charset=utf-8"
                 $response.ContentLength64 = $bytes.Length
@@ -147,6 +158,11 @@ while ($listener.IsListening) {
         }
     } catch {
         Write-Host "$(Get-Date -Format 'HH:mm:ss') - Error: $_" -ForegroundColor Red
+        if ($null -ne $response) {
+            try {
+                Send-JSONObj $response @{ error = "Error interno del servidor" } 500
+            } catch {}
+        }
     } finally {
         if ($null -ne $response) {
             try { $response.Close() } catch {}

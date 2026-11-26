@@ -1,7 +1,18 @@
 // EduForge V5 — Official PDF Generators (CIP Certificates, Order Invoices, B2B Proposals & Compliance Reports)
+import { showToast } from './state.js';
+
+function getJsPDF() {
+  const ctor = window.jspdf && window.jspdf.jsPDF;
+  if (!ctor) {
+    showToast('Librería jsPDF no disponible. Verifica tu conexión a internet.', 'error');
+    return null;
+  }
+  return ctor;
+}
 
 export function generateCertificatePDF(cert) {
-  const { jsPDF } = window.jspdf;
+  const jsPDF = getJsPDF();
+  if (!jsPDF || !cert) return;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 
   doc.setFillColor(250, 252, 251);
@@ -14,7 +25,6 @@ export function generateCertificatePDF(cert) {
   doc.setLineWidth(0.6);
   doc.rect(13, 13, 271, 184);
 
-  // Top Header Ribbon
   doc.setFillColor(6, 78, 59);
   doc.rect(13, 13, 271, 28, 'F');
   doc.setTextColor(255, 255, 255);
@@ -25,46 +35,45 @@ export function generateCertificatePDF(cert) {
   doc.setTextColor(167, 243, 208);
   doc.text((cert.acreditacion || 'CERTIFICACIÓN DE ESPECIALIZACIÓN PROFESIONAL').toUpperCase(), 148.5, 34, { align: 'center' });
 
-  // Title
   doc.setTextColor(6, 78, 59);
   doc.setFontSize(24);
-  doc.text('CERTIFICADO DE APROBACIÓN', 148.5, 58, { align: 'center' });
+  doc.text('CERTIFICADO DE APROBACIÓN', 148.5, 56, { align: 'center' });
 
   doc.setTextColor(71, 85, 105);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
-  doc.text('Otorgado a:', 148.5, 70, { align: 'center' });
+  doc.text('Otorgado a:', 148.5, 67, { align: 'center' });
 
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(25);
-  doc.text(cert.estudiante, 148.5, 84, { align: 'center' });
+  doc.setFontSize(24);
+  doc.text(cert.estudiante || '-', 148.5, 80, { align: 'center' });
 
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(71, 85, 105);
-  doc.text(`Documento de Identidad (DNI): ${cert.dni || '-'}`, 148.5, 92, { align: 'center' });
+  doc.text(`Documento de Identidad (DNI): ${cert.dni || '-'}`, 148.5, 88, { align: 'center' });
 
-  doc.setFontSize(11.5);
-  doc.text('Por haber culminado y aprobado satisfactoriamente el programa de especialización en:', 148.5, 104, { align: 'center' });
+  doc.setFontSize(11);
+  doc.text('Por haber culminado y aprobado satisfactoriamente el programa de especialización en:', 148.5, 99, { align: 'center' });
 
   doc.setTextColor(5, 150, 105);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15.5);
-  const splitCourse = doc.splitTextToSize(cert.curso, 225);
-  doc.text(splitCourse, 148.5, 115, { align: 'center' });
+  doc.setFontSize(15);
+  const splitCourse = doc.splitTextToSize(cert.curso || '', 225);
+  doc.text(splitCourse, 148.5, 110, { align: 'center' });
 
+  const afterCourseY = 110 + splitCourse.length * 7 + 4;
   doc.setTextColor(51, 65, 85);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10.5);
   doc.text(
     `Con una duración curricular de ${cert.horas || 150} horas académicas, obteniendo un promedio final aprobatorio de ${cert.nota}/20. Emitido el ${cert.fecha}.`,
     148.5,
-    134,
+    afterCourseY,
     { align: 'center' }
   );
 
-  // Signatures (2 or 3 authorities including CIP Dean)
   const hasDecano = Boolean(cert.decano);
   doc.setDrawColor(148, 163, 184);
   doc.setLineWidth(0.4);
@@ -111,7 +120,8 @@ export function generateCertificatePDF(cert) {
 }
 
 export function generateOrderInvoicePDF(order) {
-  const { jsPDF } = window.jspdf;
+  const jsPDF = getJsPDF();
+  if (!jsPDF || !order) return;
   const doc = new jsPDF();
 
   doc.setFillColor(6, 78, 59);
@@ -144,31 +154,43 @@ export function generateOrderInvoicePDF(order) {
   let y = 112;
   (order.cursos || []).forEach((c, idx) => {
     const lines = doc.splitTextToSize(`${idx + 1}. ${c}`, 170);
+    if (y + lines.length * 6 > 265) {
+      doc.addPage();
+      y = 20;
+    }
     doc.text(lines, 18, y);
     y += lines.length * 6 + 3;
   });
 
+  if (y > 250) {
+    doc.addPage();
+    y = 20;
+  }
   doc.line(15, y + 4, 195, y + 4);
   y += 14;
   doc.text(`Subtotal Neto:`, 125, y);
-  doc.text(`${order.moneda} ${Number(order.subtotal).toFixed(2)}`, 192, y, { align: 'right' });
+  doc.text(`${order.moneda} ${Number(order.subtotal || 0).toFixed(2)}`, 192, y, { align: 'right' });
   y += 7;
   doc.text(`IGV:`, 125, y);
-  doc.text(`${order.moneda} ${Number(order.igv).toFixed(2)}`, 192, y, { align: 'right' });
+  doc.text(`${order.moneda} ${Number(order.igv || 0).toFixed(2)}`, 192, y, { align: 'right' });
   y += 9;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(5, 150, 105);
   doc.text(`TOTAL PAGADO:`, 125, y);
-  doc.text(`${order.moneda} ${Number(order.total).toFixed(2)}`, 192, y, { align: 'right' });
+  doc.text(`${order.moneda} ${Number(order.total || 0).toFixed(2)}`, 192, y, { align: 'right' });
 
-  doc.save(`Comprobante_${order.id.replace('#', '')}.pdf`);
+  doc.save(`Comprobante_${String(order.id).replace('#', '')}.pdf`);
 }
 
 export function generateQuotePDF(q, settings) {
-  const { jsPDF } = window.jspdf;
+  const jsPDF = getJsPDF();
+  if (!jsPDF || !q) return;
   const doc = new jsPDF();
   const curr = settings?.currency || 'PEN';
+  const factor = curr === 'USD' ? 0.27 : (curr === 'EUR' ? 0.25 : 1);
+  const enableTax = settings?.enableTax !== false;
+  const taxRate = Number(settings?.taxRate ?? 18);
 
   doc.setFillColor(6, 78, 59);
   doc.rect(0, 0, 210, 42, 'F');
@@ -177,7 +199,7 @@ export function generateQuotePDF(q, settings) {
   doc.setFontSize(19);
   doc.text('PROPUESTA COMERCIAL CORPORATIVA B2B', 15, 20);
   doc.setFontSize(10);
-  doc.text(`Cotización N° ${q.id}  |  Fecha: ${q.fecha}  |  Estado: ${q.estado.toUpperCase()}`, 15, 31);
+  doc.text(`Cotización N° ${q.id}  |  Fecha: ${q.fecha || '-'}  |  Estado: ${(q.estado || 'pendiente').toUpperCase()}`, 15, 31);
 
   doc.setTextColor(15, 23, 42);
   doc.setFontSize(11);
@@ -187,15 +209,22 @@ export function generateQuotePDF(q, settings) {
   doc.text(`Alcance: ${q.curso}`, 15, 72);
   doc.text(`Cupos / Licencias de Clientes solicitadas: +${q.licencias} accesos`, 15, 80);
 
-  const total = Number(q.total);
-  const sub = total / 1.18;
+  const unit = Number(q.precioUnitario || 0) * factor;
+  const total = Number(q.total || 0) * factor;
+  const sub = enableTax ? total / (1 + taxRate / 100) : total;
   const igv = total - sub;
 
   doc.setFillColor(238, 243, 241);
   doc.rect(15, 92, 180, 28, 'F');
   doc.setFont('helvetica', 'bold');
-  doc.text(`Tarifa Unitaria Corporativa: ${curr} ${Number(q.precioUnitario).toFixed(2)}`, 20, 101);
-  doc.text(`Subtotal Sin IGV: ${curr} ${sub.toFixed(2)}   |   IGV (18%): ${curr} ${igv.toFixed(2)}`, 20, 109);
+  doc.text(`Tarifa Unitaria Corporativa: ${curr} ${unit.toFixed(2)}`, 20, 101);
+  doc.text(
+    enableTax
+      ? `Subtotal Sin IGV: ${curr} ${sub.toFixed(2)}   |   IGV (${taxRate}%): ${curr} ${igv.toFixed(2)}`
+      : `Operación exonerada de impuestos`,
+    20,
+    109
+  );
   doc.setTextColor(5, 150, 105);
   doc.text(`INVERSIÓN TOTAL CORPORATIVA: ${curr} ${total.toFixed(2)}`, 20, 117);
 
@@ -208,7 +237,8 @@ export function generateQuotePDF(q, settings) {
 }
 
 export function generateCompanyAuditPDF(company, rows) {
-  const { jsPDF } = window.jspdf;
+  const jsPDF = getJsPDF();
+  if (!jsPDF || !company) return;
   const doc = new jsPDF();
 
   doc.setFillColor(6, 78, 59);

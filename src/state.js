@@ -1,4 +1,4 @@
-// EduForge V5 — Shared Reactive State, API Dispatcher & UI Utilities
+// EduForge V5 — Shared Reactive State, API Dispatcher, Currency & Escaping Utilities
 
 export const appState = {
   mode: 'disk',
@@ -10,10 +10,10 @@ export const appState = {
   selectedCourseId: 'c-ssomac',
   activeLessonId: null,
   activeEvalId: null,
-  classroomTab: 'about', // about | evals | materials | cert | comments | notes
-  masterTab: 'companies', // dashboard | companies | plans | courses | finance | quotes | certs | users
-  companyTab: 'overview', // overview | clients | courses | staff | quotes | audit
-  cart: JSON.parse(localStorage.getItem('eduforge_v5_cart') || '[]'),
+  classroomTab: 'about',
+  masterTab: 'companies',
+  companyTab: 'overview',
+  cart: loadSafeCart(),
   theme: localStorage.getItem('eduforge_v5_theme') || 'light',
   filters: {
     q: '',
@@ -27,13 +27,40 @@ export const appState = {
   certQuery: ''
 };
 
+function loadSafeCart() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('eduforge_v5_cart') || '[]');
+    return Array.isArray(parsed) ? parsed.filter(x => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function escapeHTML(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function getCurrencyFactor(curr) {
+  if (curr === 'USD') return 0.27;
+  if (curr === 'EUR') return 0.25;
+  return 1;
+}
+
 let renderCallback = null;
-export function onStateChange(fn) {
+let chromeCallback = null;
+export function onStateChange(fn, chromeFn = null) {
   renderCallback = fn;
+  chromeCallback = chromeFn;
 }
 
 export async function refreshBootstrap() {
   const res = await fetch('/api/bootstrap');
+  if (!res.ok) throw new Error(`HTTP ${res.status} al cargar /api/bootstrap`);
   const data = await res.json();
   appState.mode = data.mode;
   appState.realUser = data.realUser;
@@ -56,6 +83,7 @@ export async function apiAction(type, payload = {}) {
     throw new Error(data.error || 'API Error');
   }
   await refreshBootstrap();
+  if (chromeCallback) chromeCallback();
   return data;
 }
 
@@ -75,15 +103,16 @@ export function applyBrandingAndTheme() {
     document.documentElement.classList.remove('dark-theme');
   }
 
+  const rootStyle = document.documentElement.style;
   const b2b = appState.user && appState.user.b2b;
   if (b2b && b2b.habilitarWhiteLabel && b2b.themeColor) {
-    document.documentElement.style.setProperty('--primary', b2b.themeColor);
-    document.documentElement.style.setProperty('--primary-dark', b2b.themeColor);
-    document.documentElement.style.setProperty('--secondary', b2b.secondaryColor || '#10b981');
+    rootStyle.setProperty('--primary', b2b.themeColor);
+    rootStyle.setProperty('--primary-dark', b2b.themeColor);
+    if (b2b.secondaryColor) rootStyle.setProperty('--secondary', b2b.secondaryColor);
   } else {
-    document.documentElement.style.setProperty('--primary', appState.theme === 'dark' ? '#10b981' : '#059669');
-    document.documentElement.style.setProperty('--primary-dark', '#047857');
-    document.documentElement.style.setProperty('--secondary', '#65a30d');
+    rootStyle.removeProperty('--primary');
+    rootStyle.removeProperty('--primary-dark');
+    rootStyle.removeProperty('--secondary');
   }
 }
 
@@ -94,14 +123,13 @@ export function toggleTheme() {
   if (renderCallback) renderCallback();
 }
 
-export function formatMoney(amount, overrideCurrency = null) {
+export function formatMoney(amount, alreadyInCurrency = null) {
   const settings = (appState.db && appState.db.settings) || { currency: 'PEN' };
-  const curr = overrideCurrency || settings.currency || 'PEN';
+  const curr = alreadyInCurrency || settings.currency || 'PEN';
   const num = Number(amount);
-  if (isNaN(num)) return String(amount);
+  if (isNaN(num)) return escapeHTML(amount);
   if (num === 0) return 'Gratis';
-  const factor = curr === 'USD' ? 0.27 : (curr === 'EUR' ? 0.25 : 1);
-  const converted = overrideCurrency ? num : num * factor;
+  const converted = alreadyInCurrency ? num : num * getCurrencyFactor(curr);
   const sym = curr === 'PEN' ? 'PEN ' : (curr === 'EUR' ? 'EUR €' : 'USD $');
   return `${sym}${converted.toFixed(2)}`;
 }
@@ -109,11 +137,11 @@ export function formatMoney(amount, overrideCurrency = null) {
 export function getEffectiveCoursePrice(course) {
   const user = appState.user;
   if (user && user.b2b && user.b2b.habilitarPrecios === false) {
-    return { isB2BIncluded: true, raw: 0, label: 'Incluido Plan Empresa' };
+    return { isB2BIncluded: true, raw: 0, base: 0, disc: 0, label: 'Incluido Plan Empresa' };
   }
   const disc = (appState.db && appState.db.settings && appState.db.settings.globalDiscount) || 0;
   const base = Number(course.precio) || 0;
-  if (base === 0) return { isB2BIncluded: false, raw: 0, label: 'Gratis' };
+  if (base === 0) return { isB2BIncluded: false, raw: 0, base: 0, disc: 0, label: 'Gratis' };
   const finalRaw = base * (1 - disc / 100);
   return { isB2BIncluded: false, raw: finalRaw, base, disc, label: formatMoney(finalRaw) };
 }
@@ -141,7 +169,7 @@ export function addToCart(courseId) {
     appState.cart.push(courseId);
     localStorage.setItem('eduforge_v5_cart', JSON.stringify(appState.cart));
     showToast('Curso añadido al carrito.');
-    if (renderCallback) renderCallback();
+    if (chromeCallback) chromeCallback();
   } else {
     showToast('Este curso ya está en tu carrito.');
   }
@@ -150,12 +178,13 @@ export function addToCart(courseId) {
 export function removeFromCart(courseId) {
   appState.cart = appState.cart.filter(id => id !== courseId);
   localStorage.setItem('eduforge_v5_cart', JSON.stringify(appState.cart));
-  if (renderCallback) renderCallback();
+  if (chromeCallback) chromeCallback();
 }
 
 export function clearCart() {
   appState.cart = [];
   localStorage.setItem('eduforge_v5_cart', '[]');
+  if (chromeCallback) chromeCallback();
 }
 
 export function openModal(html, wide = false) {
@@ -176,7 +205,7 @@ export function showToast(message, type = 'success') {
   if (!stack) return;
   const el = document.createElement('div');
   el.className = `toast ${type === 'error' ? 'error' : ''}`;
-  el.innerHTML = `<i class="${type === 'error' ? 'tabler-alert-triangle' : 'tabler-circle-check'}" style="font-size:1.15rem;color:${type === 'error' ? 'var(--danger)' : 'var(--primary)'}"></i><span>${message}</span>`;
+  el.innerHTML = `<i class="ti ${type === 'error' ? 'ti-alert-triangle' : 'ti-circle-check'}" style="font-size:1.15rem;color:${type === 'error' ? 'var(--danger)' : 'var(--primary)'}"></i><span>${escapeHTML(message)}</span>`;
   stack.appendChild(el);
   setTimeout(() => el.remove(), 3800);
 }
