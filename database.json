@@ -362,6 +362,23 @@
                   "nombre": "Manual de Fundamentos SSOMAC y Ley 29783.pdf",
                   "url": "https://drive.google.com/drive/folders/1rN8tvdOvNz1ifzLofTyZSuMCH_XwMQTU",
                   "tipo": "pdf"
+                },
+                {
+                  "id": "rec-1b",
+                  "nombre": "Cuadro Comparativo DS 005-2012-TR vs DS 024-2016-EM.xlsx",
+                  "url": "https://drive.google.com/drive/folders/1rN8tvdOvNz1ifzLofTyZSuMCH_XwMQTU",
+                  "tipo": "excel"
+                }
+              ],
+              "studyNotes": "La Ley N° 29783 establece el deber de prevención del empleador bajo liderazgo gerencial, consulta y participación de trabajadores (CSST paritario desde 20 trabajadores) y mejora continua del SGSST.",
+              "flashcards": [
+                {
+                  "front": "¿Desde cuántos trabajadores es obligatorio constituir un Comité Paritario de SST (CSST) en Perú?",
+                  "back": "Desde 20 trabajadores (Art. 29 Ley 29783). Con menos de 20 trabajadores se elige un Supervisor de SST."
+                },
+                {
+                  "front": "¿Qué Decreto Supremo aprueba el Reglamento de Seguridad y Salud Ocupacional en Minería?",
+                  "back": "El DS 024-2016-EM y su modificatoria DS 023-2017-EM, fiscalizado por OSINERGMIN y SUNAFIL."
                 }
               ]
             },
@@ -384,14 +401,19 @@
           ],
           "evaluacion": {
             "id": "eval-s1",
-            "titulo": "Evaluación 01 — Fundamentos e IPERC",
+            "titulo": "Evaluación 01 — Fundamentos e IPERC (Mixta + Caso LLM)",
             "apertura": "14/10, 09:00 a.m.",
             "cierre": "30/12, 11:59 p.m.",
-            "intentosMaximos": 2,
+            "duracionMinutos": 25,
+            "intentosMaximos": 3,
             "puntajeAprobacion": 12,
+            "mezclarPreguntas": false,
             "preguntas": [
               {
                 "id": "q1",
+                "tipo": "opcion_multiple",
+                "bloom": "Recordar / Comprender",
+                "contextScenario": "En una inspección de campo previa al inicio de obra civil, el residente consulta qué herramienta estandarizada consolida peligros, riesgos y barreras.",
                 "texto": "¿Qué significan las siglas IPERC en la gestión de seguridad?",
                 "opciones": [
                   {
@@ -407,10 +429,14 @@
                     "texto": "Inspección Preventiva de Equipos y Registro de Campo"
                   }
                 ],
-                "correctaId": "a"
+                "correctaId": "a",
+                "explicacion": "La matriz IPERC exige identificar el peligro (fuente/situación), evaluar probabilidad vs. severidad del riesgo y definir controles siguiendo la jerarquía normativa."
               },
               {
                 "id": "q2",
+                "tipo": "opcion_multiple",
+                "bloom": "Aplicar",
+                "contextScenario": "Un taller de mantenimiento presenta ruido continuo de 98 dB generado por una compresora obsoleta sin cabina acústica.",
                 "texto": "En la jerarquía de controles operativos, ¿cuál es la barrera más efectiva?",
                 "opciones": [
                   {
@@ -426,7 +452,34 @@
                     "texto": "Señalización y procedimientos administrativos"
                   }
                 ],
-                "correctaId": "b"
+                "correctaId": "b",
+                "explicacion": "La eliminación (o sustitución/ingeniería antes de controles administrativos y EPP) ataca directamente la causa raíz del peligro."
+              },
+              {
+                "id": "q3-llm",
+                "tipo": "abierta_llm",
+                "bloom": "Analizar / Evaluar",
+                "contextScenario": "Durante una auditoría interna en planta, detectas a dos técnicos realizando soldadura cerca de solventes inflamables con solo un peto de cuero y sin vigía de fuego ni permiso PETAR.",
+                "texto": "Como Supervisor SSOMAC, indica las acciones inmediatas, controles jerárquicos y sustento normativo (Ley 29783 / DS 005-2012-TR) que aplicarías.",
+                "rubrica": [
+                  "Ordena la paralización inmediata del trabajo en caliente por riesgo inminente",
+                  "Aplica jerarquía de controles (retiro de inflamables, aislamiento, biombos, extintor y vigía)",
+                  "Exige emisión y firma de permiso PETAR previo e IPERC continuo",
+                  "Sustenta en principio de prevención / deber de supervisión de la Ley 29783"
+                ],
+                "palabrasClave": [
+                  "paralizar",
+                  "detener",
+                  "petar",
+                  "iperc",
+                  "inflamable",
+                  "control",
+                  "jerarquia",
+                  "ley 29783",
+                  "vigia",
+                  "extintor",
+                  "riesgo"
+                ]
               }
             ]
           }
@@ -1075,8 +1128,55 @@
         "evals": {
           "eval-s1": {
             "attempts": 1,
-            "bestScore": 18,
-            "passed": true
+            "bestScore": 19,
+            "passed": true,
+            "lastFeedback": [
+              {
+                "id": "q1",
+                "tipo": "opcion_multiple",
+                "score": 20,
+                "passed": true,
+                "feedback": "La matriz IPERC exige identificar el peligro (fuente/situación), evaluar probabilidad vs. severidad del riesgo y definir controles siguiendo la jerarquía normativa."
+              },
+              {
+                "id": "q2",
+                "tipo": "opcion_multiple",
+                "score": 20,
+                "passed": true,
+                "feedback": "La eliminación (o sustitución/ingeniería antes de controles administrativos y EPP) ataca directamente la causa raíz del peligro."
+              },
+              {
+                "id": "q3-llm",
+                "tipo": "abierta_llm",
+                "score": 18,
+                "passed": true,
+                "feedback": "Excelente análisis técnico (18/20). Integraste conceptos clave (paralizar, petar, iperc, inflamable) con enfoque preventivo y verificable.",
+                "criteriaBreakdown": [
+                  {
+                    "criterion": "Ordena la paralización inmediata del trabajo en caliente por riesgo inminente",
+                    "met": true,
+                    "comment": "Criterio abordado con terminología técnica pertinente."
+                  },
+                  {
+                    "criterion": "Aplica jerarquía de controles (retiro de inflamables, aislamiento, biombos, extintor y vigía)",
+                    "met": true,
+                    "comment": "Criterio abordado con terminología técnica pertinente."
+                  },
+                  {
+                    "criterion": "Exige emisión y firma de permiso PETAR previo e IPERC continuo",
+                    "met": true,
+                    "comment": "Criterio abordado con terminología técnica pertinente."
+                  },
+                  {
+                    "criterion": "Sustenta en principio de prevención / deber de supervisión de la Ley 29783",
+                    "met": true,
+                    "comment": "Criterio abordado con terminología técnica pertinente."
+                  }
+                ],
+                "source": "expert-engine"
+              }
+            ],
+            "tabSwitches": 0
           },
           "eval-s2": {
             "attempts": 1,
@@ -1462,6 +1562,150 @@
   ],
   "auditLogs": [
     {
+      "id": "log-1795721649742-14",
+      "fecha": "26/11/2026 14:34",
+      "actor": "cesar.nieto.ore@gmail.com",
+      "rol": "MASTER",
+      "accion": "Eliminación de Curso",
+      "detalle": "Eliminó curso Auditoría Integral ISO 45001 y Seguridad Conductual."
+    },
+    {
+      "id": "log-1795721591453-39",
+      "fecha": "26/11/2026 14:33",
+      "actor": "cesar.nieto.ore@gmail.com",
+      "rol": "MASTER",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (master)."
+    },
+    {
+      "id": "log-1795721535839-83",
+      "fecha": "26/11/2026 14:32",
+      "actor": "estudiante@demo.pe",
+      "rol": "ESTUDIANTE",
+      "accion": "Evaluación Mixta / LLM",
+      "detalle": "Evaluación 01 — Fundamentos e IPERC (Mixta + Caso LLM) (Supervisor SSOMAC (Seguridad, Salud Ocupacional, Medio Ambiente y Calidad)) — Nota: 19/20 (Cambios pestaña: 0)."
+    },
+    {
+      "id": "log-1795721286829-41",
+      "fecha": "26/11/2026 14:28",
+      "actor": "estudiante@demo.pe",
+      "rol": "ESTUDIANTE",
+      "accion": "Evaluación Mixta / LLM",
+      "detalle": "Evaluación 01 — Fundamentos e IPERC (Mixta + Caso LLM) (Supervisor SSOMAC (Seguridad, Salud Ocupacional, Medio Ambiente y Calidad)) — Nota: 19/20 (Cambios pestaña: 0)."
+    },
+    {
+      "id": "log-1795721186811-55",
+      "fecha": "26/11/2026 14:26",
+      "actor": "estudiante@demo.pe",
+      "rol": "ESTUDIANTE",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (estudiante)."
+    },
+    {
+      "id": "log-1795721100942-30",
+      "fecha": "26/11/2026 14:25",
+      "actor": "cesar.nieto.ore@gmail.com",
+      "rol": "MASTER",
+      "accion": "Configuración Evaluación / LLM",
+      "detalle": "Actualizó evaluación en Auditoría Integral ISO 45001 y Seguridad Conductual (SEMANA 01: Marco Normativo y Fundamentos de Auditoría Integral ISO 45001 y Seguridad Conductual)."
+    },
+    {
+      "id": "log-1795721057839-37",
+      "fecha": "26/11/2026 14:24",
+      "actor": "cesar.nieto.ore@gmail.com",
+      "rol": "MASTER",
+      "accion": "Edición de Lecciones y Materiales",
+      "detalle": "EDIT en Auditoría Integral ISO 45001 y Seguridad Conductual."
+    },
+    {
+      "id": "log-1795720997161-2",
+      "fecha": "26/11/2026 14:23",
+      "actor": "cesar.nieto.ore@gmail.com",
+      "rol": "MASTER",
+      "accion": "Gestión de Catálogo",
+      "detalle": "Guardó curso: Auditoría Integral ISO 45001 y Seguridad Conductual."
+    },
+    {
+      "id": "log-1795720920080-55",
+      "fecha": "26/11/2026 14:22",
+      "actor": "cesar.nieto.ore@gmail.com",
+      "rol": "MASTER",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (master)."
+    },
+    {
+      "id": "log-1795720807865-84",
+      "fecha": "26/11/2026 14:20",
+      "actor": "instructor@volcan.pe",
+      "rol": "COLABORADOR",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (colaborador)."
+    },
+    {
+      "id": "log-1795720075758-7",
+      "fecha": "26/11/2026 14:07",
+      "actor": "instructor@volcan.pe",
+      "rol": "COLABORADOR",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (colaborador)."
+    },
+    {
+      "id": "log-1795719494037-81",
+      "fecha": "26/11/2026 13:58",
+      "actor": "empresa@volcan.pe",
+      "rol": "EMPRESA",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (empresa)."
+    },
+    {
+      "id": "log-1795719477439-2",
+      "fecha": "26/11/2026 13:57",
+      "actor": "empresa@aesa.pe",
+      "rol": "EMPRESA",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (empresa)."
+    },
+    {
+      "id": "log-1795719470426-55",
+      "fecha": "26/11/2026 13:57",
+      "actor": "estudiante@demo.pe",
+      "rol": "ESTUDIANTE",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (estudiante)."
+    },
+    {
+      "id": "log-1795719454444-69",
+      "fecha": "26/11/2026 13:57",
+      "actor": "instructor@volcan.pe",
+      "rol": "COLABORADOR",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (colaborador)."
+    },
+    {
+      "id": "log-1795719417851-29",
+      "fecha": "26/11/2026 13:56",
+      "actor": "cliente@volcan.pe",
+      "rol": "ESTUDIANTE",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (estudiante)."
+    },
+    {
+      "id": "log-1795719404117-38",
+      "fecha": "26/11/2026 13:56",
+      "actor": "instructor@volcan.pe",
+      "rol": "COLABORADOR",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (colaborador)."
+    },
+    {
+      "id": "log-1795719383679-80",
+      "fecha": "26/11/2026 13:56",
+      "actor": "empresa@volcan.pe",
+      "rol": "EMPRESA",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (empresa)."
+    },
+    {
       "id": "log-1795716904456-86",
       "fecha": "26/11/2026 13:15",
       "actor": "cesar.nieto.ore@gmail.com",
@@ -1555,6 +1799,11 @@
       "cargoDirectora": "Directora Académica",
       "decano": "Ing. Eduardo Juan Rojas Quispe",
       "cargoDecano": "Decano CIP - Consejo Departamental"
+    },
+    "llm": {
+      "provider": "expert-local",
+      "model": "gemini-2.5-flash",
+      "apiKey": ""
     }
   }
 }

@@ -380,6 +380,7 @@ export function renderMasterConsoleView(root) {
 
   if (appState.masterTab === 'finance') {
     const s = db.settings;
+    const llm = s.llm || { provider: 'expert-local', model: 'gemini-2.5-flash', apiKey: '' };
     body.innerHTML = `
       <div class="form-grid-2" style="margin-bottom:1.25rem;align-items:start">
         <div class="card">
@@ -419,6 +420,34 @@ export function renderMasterConsoleView(root) {
         </div>
       </div>
 
+      <div class="card" style="margin-bottom:1.25rem">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title"><i class="ti ti-sparkles"></i> Motor de Inteligencia Artificial (LLM) Global</h3>
+            <p style="font-size:0.8rem;color:var(--text-muted)">Impulsa el generador de cursos/preguntas con IA, calificación de casos por rúbrica y el Tutor IA del Aula Virtual.</p>
+          </div>
+          <span class="badge-pill ${llm.provider === 'expert-local' || !llm.apiKey ? 'badge-ok' : 'badge-info'}">${llm.provider === 'expert-local' || !llm.apiKey ? 'Motor Experto Activo (Cero Costo)' : `Live: ${escapeHTML(llm.provider.toUpperCase())}`}</span>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-group"><label>Proveedor LLM</label>
+            <select class="form-control" id="llm-provider">
+              <option value="expert-local" ${llm.provider === 'expert-local' ? 'selected' : ''}>Motor Experto Local + Simulador LLM (Sin API Key)</option>
+              <option value="gemini" ${llm.provider === 'gemini' ? 'selected' : ''}>Google Gemini API (Live)</option>
+              <option value="openai" ${llm.provider === 'openai' ? 'selected' : ''}>OpenAI API (Live)</option>
+              <option value="deepseek" ${llm.provider === 'deepseek' ? 'selected' : ''}>DeepSeek API (Live)</option>
+              <option value="openrouter" ${llm.provider === 'openrouter' ? 'selected' : ''}>OpenRouter Multi-Model (Live)</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Modelo</label>
+            <input type="text" class="form-control" id="llm-model" value="${escapeHTML(llm.model || 'gemini-2.5-flash')}" placeholder="gemini-2.5-flash / gpt-4o-mini">
+          </div>
+          <div class="form-group"><label>API Key (Opcional si usas Motor Experto)</label>
+            <input type="password" class="form-control" id="llm-key" value="${escapeHTML(llm.apiKey || '')}" placeholder="Solo requerido para proveedores Live">
+          </div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="btn-llm-save"><i class="ti ti-device-floppy"></i> Guardar Configuración de Motor IA</button>
+      </div>
+
       <div class="card">
         <div class="card-header"><h3 class="card-title"><i class="ti ti-receipt"></i> Conciliación Global de Pedidos B2C (${orders.length})</h3></div>
         <div class="table-wrap">
@@ -446,6 +475,20 @@ export function renderMasterConsoleView(root) {
         </div>
       </div>
     `;
+
+    document.getElementById('btn-llm-save').onclick = async () => {
+      try {
+        await apiAction('master.saveSettings', {
+          llm: {
+            provider: document.getElementById('llm-provider').value,
+            model: document.getElementById('llm-model').value.trim() || 'gemini-2.5-flash',
+            apiKey: document.getElementById('llm-key').value.trim()
+          }
+        });
+        showToast('Motor de Inteligencia Artificial actualizado.');
+        renderMasterConsoleView(root);
+      } catch (_) {}
+    };
 
     document.getElementById('btn-fin-save').onclick = async () => {
       try {
@@ -636,6 +679,7 @@ export function renderMasterConsoleView(root) {
                   <td>
                     <div style="display:flex;gap:0.4rem;align-items:center">
                       ${u.rol !== 'master' ? `
+                        <button class="btn btn-sm btn-primary" data-enroll-u="${escapeHTML(u.email)}"><i class="ti ti-school"></i> Matricular</button>
                         <button class="btn btn-sm btn-secondary" data-imp-user="${escapeHTML(u.email)}"><i class="ti ti-eye"></i> Ver como usuario</button>
                         <button class="btn btn-sm ${u.activo !== false ? 'btn-danger' : 'btn-primary'}" data-toggle-u="${escapeHTML(u.email)}">${u.activo !== false ? 'Bloquear' : 'Activar'}</button>
                       ` : `<span style="font-size:0.75rem;color:var(--text-muted);font-weight:700">Titular Master Protegido</span>`}
@@ -669,6 +713,31 @@ export function renderMasterConsoleView(root) {
       </div>
     `;
 
+    body.querySelectorAll('[data-enroll-u]').forEach(b => {
+      b.onclick = () => {
+        const email = b.getAttribute('data-enroll-u');
+        const target = users.find(u => u.email === email);
+        openModal(`
+          <h3 style="font-size:1.15rem;font-weight:900;margin-bottom:0.35rem"><i class="ti ti-school"></i> Matrícula Manual Master</h3>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:0.85rem">Cuenta destino: <strong>${escapeHTML(target?.nombre || '')} ${escapeHTML(target?.apellido || '')}</strong> (<code>${escapeHTML(email)}</code>)</p>
+          <div class="form-group">
+            <label>Programa a Habilitar *</label>
+            <select class="form-control" id="me-course">
+              ${(db.courses || []).map(c => `<option value="${escapeHTML(c.id)}">${escapeHTML(c.titulo)} (${c.horas || 120}h)</option>`).join('')}
+            </select>
+          </div>
+          <button class="btn btn-primary" id="btn-me-confirm" style="width:100%"><i class="ti ti-check"></i> Confirmar Matrícula Gratuita / Corporativa</button>
+        `);
+        document.getElementById('btn-me-confirm').onclick = async () => {
+          try {
+            await apiAction('master.manualEnroll', { targetEmail: email, courseId: document.getElementById('me-course').value });
+            closeModal();
+            showToast(`Matrícula habilitada para ${email}.`);
+            renderMasterConsoleView(root);
+          } catch (_) {}
+        };
+      };
+    });
     body.querySelectorAll('[data-imp-user]').forEach(b => {
       b.onclick = async () => {
         try {

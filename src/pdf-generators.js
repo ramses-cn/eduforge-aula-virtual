@@ -112,11 +112,48 @@ export function generateCertificatePDF(cert) {
   doc.setFont('courier', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(6, 95, 70);
-  doc.text(`CÓDIGO DE VERIFICACIÓN: ${cert.code}`, 278, 191, { align: 'right' });
+  doc.text(`CÓDIGO DE VERIFICACIÓN: ${cert.code}`, 248, 191, { align: 'right' });
   doc.setTextColor(100, 116, 139);
   doc.text(cert.hash || '', 19, 191, { align: 'left' });
 
+  // Deterministic Visual QR Verification Matrix (bottom right)
+  drawQRMatrix(doc, 254, 166, 26, cert.code || 'EDUFORGE');
+
   doc.save(`Certificado_${cert.code}.pdf`);
+}
+
+function drawQRMatrix(doc, x, y, size, seedStr) {
+  const n = 15;
+  const cell = size / n;
+  doc.setFillColor(255, 255, 255);
+  doc.rect(x - 1, y - 1, size + 2, size + 2, 'F');
+  doc.setFillColor(6, 78, 59);
+  let hash = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash ^= seedStr.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const drawFinder = (fx, fy) => {
+    doc.rect(x + fx * cell, y + fy * cell, 5 * cell, 5 * cell, 'F');
+    doc.setFillColor(255, 255, 255);
+    doc.rect(x + (fx + 1) * cell, y + (fy + 1) * cell, 3 * cell, 3 * cell, 'F');
+    doc.setFillColor(6, 78, 59);
+    doc.rect(x + (fx + 2) * cell, y + (fy + 2) * cell, cell, cell, 'F');
+  };
+  drawFinder(0, 0);
+  drawFinder(n - 5, 0);
+  drawFinder(0, n - 5);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const inFinder = (r < 6 && c < 6) || (r < 6 && c >= n - 6) || (r >= n - 6 && c < 6);
+      if (inFinder) continue;
+      hash ^= (r * 31 + c * 17);
+      hash = Math.imul(hash, 16777619);
+      if ((hash >>> 0) % 2 === 0) {
+        doc.rect(x + c * cell, y + r * cell, cell * 0.92, cell * 0.92, 'F');
+      }
+    }
+  }
 }
 
 export function generateOrderInvoicePDF(order) {

@@ -1,8 +1,8 @@
 {
   "name": "eduforge-aula-virtual-premium",
   "private": true,
-  "version": "4.0.0",
-  "description": "EduForge Enterprise V4 - Plataforma SaaS B2B de Capacitación Industrial y Aula Virtual",
+  "version": "6.0.0",
+  "description": "EduForge Enterprise V6 - Plataforma SaaS Multi-Empresa, Studio Académico IA & Aula Virtual Pro",
   "type": "module",
   "scripts": {
     "dev": "vite",

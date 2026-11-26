@@ -3,6 +3,9 @@ import {
   appState, apiAction, formatMoney, getCourseProgress, openModal, closeModal, showToast, escapeHTML
 } from './state.js';
 import { generateCertificatePDF, generateQuotePDF, generateCompanyAuditPDF } from './pdf-generators.js';
+import {
+  generateCourseOutlineAI, generateQuestionsAI, generateLessonStudyKitAI
+} from './llm-engine.js';
 
 export function renderCompanyPortalView(root) {
   const user = appState.user;
@@ -434,64 +437,110 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
   if (selectedCourse) appState.selectedCourseId = selectedCourse.id;
   const isMaster = appState.user?.rol === 'master';
   const canEditSelected = Boolean(selectedCourse && (isMaster || selectedCourse.ownerB2B === appState.user?.b2bId));
+  const companies = Object.values(appState.db?.b2b || {});
 
   container.innerHTML = `
     <div class="card" style="margin-bottom:1.25rem">
       <div class="card-header">
-        <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
-          <h3 class="card-title"><i class="ti ti-books"></i> Seleccionar Programa a Gestionar:</h3>
-          <select class="form-control" id="cb-select-course" style="width:auto;min-width:280px;font-weight:700">
-            ${courses.map(c => `<option value="${escapeHTML(c.id)}" ${selectedCourse?.id === c.id ? 'selected' : ''}>${escapeHTML(c.titulo)} (${c.ownerB2B ? 'In-House' : formatMoney(c.precio)})</option>`).join('')}
-          </select>
+        <div>
+          <h3 class="card-title"><i class="ti ti-books"></i> Studio Académico, Materiales y Evaluaciones LLM</h3>
+          <p style="font-size:0.8rem;color:var(--text-muted)">Crea cursos globales o in-house, gestiona múltiples materiales por sesión y diseña evaluaciones con rúbrica IA.</p>
         </div>
-        <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
           ${canEditSelected ? `<button class="btn btn-sm btn-secondary" id="btn-cb-edit-meta"><i class="ti ti-pencil"></i> Editar Datos / Precio</button>` : ''}
+          ${canEditSelected && canCreateNew ? `<button class="btn btn-sm btn-secondary" id="btn-cb-duplicate"><i class="ti ti-copy"></i> Duplicar</button>` : ''}
+          ${canEditSelected ? `<button class="btn btn-sm btn-danger" id="btn-cb-delete-course" title="Eliminar curso"><i class="ti ti-trash"></i></button>` : ''}
           ${canCreateNew ? `<button class="btn btn-sm btn-primary" id="btn-cb-new-course"><i class="ti ti-plus"></i> Nuevo Curso ${isMaster ? 'Maestro' : 'In-House'}</button>` : ''}
         </div>
       </div>
 
+      <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:1.15rem">
+        <label style="font-weight:800;font-size:0.84rem">Programa a gestionar:</label>
+        <select class="form-control" id="cb-select-course" style="width:auto;min-width:300px;max-width:520px;font-weight:700">
+          ${courses.map(c => {
+            const ownerTag = c.ownerB2B ? `In-House ${appState.db?.b2b?.[c.ownerB2B]?.siglas || c.ownerB2B}` : formatMoney(c.precio);
+            return `<option value="${escapeHTML(c.id)}" ${selectedCourse?.id === c.id ? 'selected' : ''}>${escapeHTML(c.titulo)} (${escapeHTML(ownerTag)})</option>`;
+          }).join('')}
+        </select>
+      </div>
+
       ${selectedCourse ? `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;flex-wrap:wrap;gap:0.5rem">
-          <div style="font-size:0.82rem;color:var(--text-muted)">
-            <strong>${selectedCourse.horas || 120} horas</strong> • Modalidad: ${escapeHTML(selectedCourse.modalidad)} • Docente: ${escapeHTML(selectedCourse.profesor?.nombre || '')} ${escapeHTML(selectedCourse.profesor?.apellido || '')}
-            ${!canEditSelected ? `<span class="badge-pill badge-info" style="margin-left:0.4rem">Solo lectura (Catálogo Master)</span>` : ''}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.65rem;padding:0.8rem 1rem;background:var(--bg-subtle);border-radius:10px">
+          <div style="font-size:0.81rem;color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center">
+            <span><strong>${selectedCourse.horas || 120}h</strong> • Modalidad: ${escapeHTML(selectedCourse.modalidad)} • Docente: ${escapeHTML(selectedCourse.profesor?.nombre || '')} ${escapeHTML(selectedCourse.profesor?.apellido || '')}</span>
+            <span>• Vigencia: ${escapeHTML(selectedCourse.fechaInicio || '-')} al ${escapeHTML(selectedCourse.fechaFin || '-')}</span>
+            <span class="badge-pill ${selectedCourse.convocatoria === 'cerrada' ? 'badge-warn' : 'badge-ok'}">${selectedCourse.convocatoria === 'cerrada' ? 'Convocatoria Cerrada' : 'Convocatoria Abierta'}</span>
+            <span class="badge-pill badge-info">${selectedCourse.ownerB2B ? `In-House ${escapeHTML(appState.db?.b2b?.[selectedCourse.ownerB2B]?.siglas || selectedCourse.ownerB2B)}` : 'Catálogo Global'}</span>
+            ${!canEditSelected ? `<span class="badge-pill badge-warn">Solo lectura (Catálogo Master)</span>` : ''}
           </div>
           ${canEditSelected ? `
-            <div style="display:flex;gap:0.45rem">
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
               <button class="btn btn-sm btn-secondary" id="btn-cb-add-mod"><i class="ti ti-folder-plus"></i> + Nueva Semana</button>
-              <button class="btn btn-sm btn-primary" id="btn-cb-add-lec"><i class="ti ti-video-plus"></i> + Agregar Clase / Recurso</button>
+              <button class="btn btn-sm btn-primary" id="btn-cb-add-lec"><i class="ti ti-video-plus"></i> + Agregar Clase / Material</button>
             </div>
           ` : ''}
         </div>
 
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead><tr><th>Módulo / Semana</th><th>Lección</th><th>Tipo</th><th>Duración</th><th>Materiales</th>${canEditSelected ? '<th>Acciones</th>' : ''}</tr></thead>
-            <tbody>
-              ${(selectedCourse.modulos || []).flatMap(m => {
-                if (!m.lecciones || m.lecciones.length === 0) {
-                  return [`<tr><td><strong>${escapeHTML(m.titulo)}</strong></td><td colspan="${canEditSelected ? 5 : 4}" style="color:var(--text-muted)">Sin clases aún en esta semana.</td></tr>`];
-                }
-                return m.lecciones.map((l, i) => `
-                  <tr>
-                    <td>${i === 0 ? `<strong>${escapeHTML(m.titulo)}</strong>` : ''}</td>
-                    <td>${escapeHTML(l.titulo)}</td>
-                    <td><span class="badge-pill ${l.esEnVivo ? 'badge-warn' : 'badge-ok'}">${l.esEnVivo ? 'Zoom Vivo' : 'Video HD'}</span></td>
-                    <td>${escapeHTML(l.duracion || '2h 00m')}</td>
-                    <td>${(l.recursos || []).length} archivo(s)</td>
-                    ${canEditSelected ? `
-                      <td>
-                        <div style="display:flex;gap:0.35rem">
-                          <button class="btn-icon" data-edit-lec="${escapeHTML(l.id)}" data-mod="${escapeHTML(m.id)}" title="Editar"><i class="ti ti-pencil"></i></button>
-                          <button class="btn-icon" data-del-lec="${escapeHTML(l.id)}" title="Eliminar"><i class="ti ti-trash" style="color:var(--danger)"></i></button>
-                        </div>
-                      </td>
-                    ` : ''}
-                  </tr>
-                `);
-              }).join('')}
-            </tbody>
-          </table>
+        <div style="display:flex;flex-direction:column;gap:0.9rem">
+          ${(selectedCourse.modulos || []).length === 0 ? `<p style="color:var(--text-muted)">Este programa aún no tiene módulos. Crea una semana para agregar clases y evaluaciones.</p>` : ''}
+          ${(selectedCourse.modulos || []).map(m => {
+            const ev = m.evaluacion;
+            const qCount = ev?.preguntas?.length || 0;
+            const llmCount = (ev?.preguntas || []).filter(q => q.tipo === 'abierta_llm').length;
+            return `
+              <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bg-surface)">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.65rem;flex-wrap:wrap;padding:0.75rem 1rem;background:var(--bg-page);border-bottom:1px solid var(--border)">
+                  <div>
+                    <div style="font-weight:900;font-size:0.9rem">${escapeHTML(m.titulo)}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted)">
+                      ${(m.lecciones || []).length} clase(s) •
+                      ${ev
+                        ? `<strong style="color:var(--primary)">${escapeHTML(ev.titulo)}</strong> (${qCount} preg.${llmCount ? `, ${llmCount} abierta LLM` : ''} • ${ev.duracionMinutos || 25} min • Mín ${ev.puntajeAprobacion || 12}/20)`
+                        : 'Sin evaluación configurada'}
+                    </div>
+                  </div>
+                  ${canEditSelected ? `
+                    <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+                      <button class="btn btn-sm ${ev ? 'btn-secondary' : 'btn-primary'}" data-cfg-eval="${escapeHTML(m.id)}"><i class="ti ti-sparkles"></i> ${ev ? 'Evaluación / Preguntas LLM' : '+ Crear Evaluación LLM'}</button>
+                      <button class="btn-icon" data-ren-mod="${escapeHTML(m.id)}" title="Renombrar semana"><i class="ti ti-pencil"></i></button>
+                      <button class="btn-icon" data-del-mod="${escapeHTML(m.id)}" title="Eliminar semana"><i class="ti ti-trash" style="color:var(--danger)"></i></button>
+                    </div>
+                  ` : ''}
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead><tr><th>Lección</th><th>Tipo</th><th>Duración</th><th>Materiales & IA</th>${canEditSelected ? '<th style="width:95px">Acciones</th>' : ''}</tr></thead>
+                    <tbody>
+                      ${(!m.lecciones || m.lecciones.length === 0)
+                        ? `<tr><td colspan="${canEditSelected ? 5 : 4}" style="color:var(--text-muted)">Sin clases en esta semana. Usa "+ Agregar Clase / Material".</td></tr>`
+                        : m.lecciones.map(l => `
+                          <tr>
+                            <td>
+                              <strong>${escapeHTML(l.titulo)}</strong>
+                              ${l.esEnVivo && l.fechaProgramada ? `<div style="font-size:0.72rem;color:var(--text-muted)">En vivo: ${escapeHTML(l.fechaProgramada)}</div>` : ''}
+                            </td>
+                            <td><span class="badge-pill ${l.esEnVivo ? 'badge-warn' : 'badge-ok'}">${l.esEnVivo ? 'Zoom Vivo' : 'Video HD'}</span></td>
+                            <td>${escapeHTML(l.duracion || '2h 00m')}</td>
+                            <td>
+                              <span class="badge-pill badge-info">${(l.recursos || []).length} archivo(s)</span>
+                              ${(l.flashcards || []).length > 0 ? `<span class="badge-pill badge-ok">${l.flashcards.length} flashcards</span>` : ''}
+                            </td>
+                            ${canEditSelected ? `
+                              <td>
+                                <div style="display:flex;gap:0.35rem">
+                                  <button class="btn-icon" data-edit-lec="${escapeHTML(l.id)}" data-mod="${escapeHTML(m.id)}" title="Editar clase y materiales"><i class="ti ti-pencil"></i></button>
+                                  <button class="btn-icon" data-del-lec="${escapeHTML(l.id)}" title="Eliminar clase"><i class="ti ti-trash" style="color:var(--danger)"></i></button>
+                                </div>
+                              </td>
+                            ` : ''}
+                          </tr>
+                        `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       ` : `<p style="color:var(--text-muted)">No hay cursos disponibles.</p>`}
     </div>
@@ -501,9 +550,10 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
   if (sel) sel.onchange = () => { appState.selectedCourseId = sel.value; refreshFn(); };
 
   const openCourseMetaModal = (courseToEdit = null) => {
+    let draftModulos = null;
     openModal(`
-      <h3 style="font-size:1.2rem;font-weight:900;margin-bottom:1rem">${courseToEdit ? 'Editar Curso y Precios' : 'Crear Nuevo Programa'}</h3>
-      <div class="form-group"><label>Título del Programa *</label><input type="text" class="form-control" id="cm-titulo" value="${escapeHTML(courseToEdit?.titulo || '')}"></div>
+      <h3 style="font-size:1.2rem;font-weight:900;margin-bottom:0.85rem">${courseToEdit ? 'Editar Programa, Vigencia y Precios' : 'Crear Nuevo Programa (Manual o Asistido por IA)'}</h3>
+      <div class="form-group"><label>Título del Programa *</label><input type="text" class="form-control" id="cm-titulo" value="${escapeHTML(courseToEdit?.titulo || '')}" placeholder="Ej: Seguridad Basada en el Comportamiento y Normativa ISO"></div>
       <div class="form-grid-3">
         <div class="form-group"><label>Categoría</label><input type="text" class="form-control" id="cm-cat" value="${escapeHTML(courseToEdit?.categoria || 'Seguridad')}"></div>
         <div class="form-group"><label>Nivel</label>
@@ -522,24 +572,88 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         <div class="form-group"><label>Horas Académicas</label><input type="number" class="form-control" id="cm-horas" value="${courseToEdit?.horas || 120}"></div>
         <div class="form-group"><label>Código Corto (3 letras)</label><input type="text" class="form-control" id="cm-cod" value="${escapeHTML(courseToEdit?.codigo || 'CUR')}"></div>
       </div>
+      <div class="form-grid-3">
+        <div class="form-group"><label>Fecha Inicio</label><input type="date" class="form-control" id="cm-fini" value="${escapeHTML(courseToEdit?.fechaInicio || '2026-11-30')}"></div>
+        <div class="form-group"><label>Fecha Fin</label><input type="date" class="form-control" id="cm-ffin" value="${escapeHTML(courseToEdit?.fechaFin || '2027-01-30')}"></div>
+        <div class="form-group"><label>Estado Convocatoria</label>
+          <select class="form-control" id="cm-conv">
+            <option value="abierta" ${courseToEdit?.convocatoria !== 'cerrada' ? 'selected' : ''}>Abierta (Matrícula Activa)</option>
+            <option value="cerrada" ${courseToEdit?.convocatoria === 'cerrada' ? 'selected' : ''}>Cerrada / Próxima cohorte</option>
+          </select>
+        </div>
+      </div>
+      ${isMaster ? `
+        <div class="form-group"><label>Alcance y Propiedad del Curso</label>
+          <select class="form-control" id="cm-owner">
+            <option value="" ${!courseToEdit?.ownerB2B ? 'selected' : ''}>Catálogo Maestro Global (B2C + Empresas Licenciadas)</option>
+            ${companies.map(c => `<option value="${escapeHTML(c.id)}" ${courseToEdit?.ownerB2B === c.id ? 'selected' : ''}>Exclusivo In-House: ${escapeHTML(c.siglas)} — ${escapeHTML(c.nombre)}</option>`).join('')}
+          </select>
+        </div>
+      ` : ''}
       <div class="form-grid-2">
         <div class="form-group"><label>Docente Nombre</label><input type="text" class="form-control" id="cm-pnom" value="${escapeHTML(courseToEdit?.profesor?.nombre || 'Ing. José')}"></div>
         <div class="form-group"><label>Docente Apellido</label><input type="text" class="form-control" id="cm-pape" value="${escapeHTML(courseToEdit?.profesor?.apellido || 'Saucedo')}"></div>
       </div>
       <div class="form-grid-2">
         <div class="form-group"><label>Enlace Grupo WhatsApp</label><input type="text" class="form-control" id="cm-wa" value="${escapeHTML(courseToEdit?.whatsappGroup || 'https://rebrand.ly/ssomacipg')}"></div>
+        <div class="form-group"><label>Enlace Asesor Académico</label><input type="text" class="form-control" id="cm-asesor" value="${escapeHTML(courseToEdit?.asesorUrl || 'https://wa.me/51901931739')}"></div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group"><label>URL Brochure (PDF)</label><input type="text" class="form-control" id="cm-brochure" value="${escapeHTML(courseToEdit?.brochure || '')}" placeholder="https://..."></div>
         <div class="form-group"><label>URL Miniatura (Imagen)</label><input type="text" class="form-control" id="cm-img" value="${escapeHTML(courseToEdit?.miniatura || '')}"></div>
       </div>
       <label style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.85rem;font-weight:700;font-size:0.84rem">
         <input type="checkbox" id="cm-cip" ${courseToEdit?.acreditacionCIP !== false ? 'checked' : ''}> Incluir Acreditación Convenio CIP en el Certificado
       </label>
+      ${!courseToEdit ? `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.7rem 0.9rem;border-radius:10px;background:var(--primary-soft);margin-bottom:0.85rem;flex-wrap:wrap">
+          <div style="font-size:0.8rem"><strong>¿Ahorrar tiempo?</strong> Genera sílabo de 3 semanas y 6 clases con IA según tu título.</div>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-cm-ai-outline"><i class="ti ti-sparkles"></i> Generar Estructura con IA</button>
+        </div>
+        <div id="cm-ai-preview" style="display:none;padding:0.75rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page);margin-bottom:0.85rem;font-size:0.8rem"></div>
+      ` : ''}
       <div class="form-group"><label>Descripción</label><textarea class="form-control" id="cm-desc" rows="3">${escapeHTML(courseToEdit?.descripcion || '')}</textarea></div>
       <button class="btn btn-primary" id="btn-cm-save" style="width:100%"><i class="ti ti-device-floppy"></i> Guardar Programa</button>
     `, true);
 
+    const btnAi = document.getElementById('btn-cm-ai-outline');
+    if (btnAi) {
+      btnAi.onclick = async () => {
+        const topic = document.getElementById('cm-titulo').value.trim();
+        if (!topic) { showToast('Escribe primero el Título del Programa para generar su sílabo.', 'error'); return; }
+        btnAi.disabled = true;
+        btnAi.innerHTML = `<i class="ti ti-loader"></i> Generando...`;
+        try {
+          const res = await generateCourseOutlineAI({
+            topic,
+            category: document.getElementById('cm-cat').value,
+            level: document.getElementById('cm-niv').value,
+            hours: Number(document.getElementById('cm-horas').value) || 120
+          });
+          draftModulos = res.modulos || [];
+          const descEl = document.getElementById('cm-desc');
+          if (!descEl.value.trim()) descEl.value = res.descripcion || '';
+          const prev = document.getElementById('cm-ai-preview');
+          prev.style.display = 'block';
+          prev.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem">
+              <strong>Sílabo generado (${draftModulos.length} semanas)</strong>
+              <span class="badge-pill badge-ok">${res.source === 'llm-live' ? 'LLM Live' : 'Motor Experto IA'}</span>
+            </div>
+            ${draftModulos.map(m => `<div style="margin-bottom:0.25rem">• <strong>${escapeHTML(m.titulo)}</strong> (${(m.lecciones || []).length} clases)</div>`).join('')}
+          `;
+          showToast('Estructura académica generada con IA.');
+        } finally {
+          btnAi.disabled = false;
+          btnAi.innerHTML = `<i class="ti ti-sparkles"></i> Generar Estructura con IA`;
+        }
+      };
+    }
+
     document.getElementById('btn-cm-save').onclick = async () => {
       try {
-        await apiAction('course.save', {
+        const ownerVal = document.getElementById('cm-owner')?.value;
+        const r = await apiAction('course.save', {
           id: courseToEdit?.id || null,
           titulo: document.getElementById('cm-titulo').value,
           categoria: document.getElementById('cm-cat').value,
@@ -548,13 +662,21 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
           precio: document.getElementById('cm-precio').value,
           horas: document.getElementById('cm-horas').value,
           codigo: document.getElementById('cm-cod').value,
+          fechaInicio: document.getElementById('cm-fini').value,
+          fechaFin: document.getElementById('cm-ffin').value,
+          convocatoria: document.getElementById('cm-conv').value,
+          ownerB2B: isMaster ? (ownerVal || null) : undefined,
           profesorNombre: document.getElementById('cm-pnom').value,
           profesorApellido: document.getElementById('cm-pape').value,
           whatsappGroup: document.getElementById('cm-wa').value,
+          asesorUrl: document.getElementById('cm-asesor').value,
+          brochure: document.getElementById('cm-brochure').value,
           miniatura: document.getElementById('cm-img').value,
           acreditacionCIP: document.getElementById('cm-cip').checked,
-          descripcion: document.getElementById('cm-desc').value
+          descripcion: document.getElementById('cm-desc').value,
+          modulos: draftModulos || undefined
         });
+        if (r?.course?.id) appState.selectedCourseId = r.course.id;
         closeModal();
         showToast('Programa guardado correctamente.');
         refreshFn();
@@ -562,25 +684,29 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
     };
   };
 
-  const btnEditMeta = document.getElementById('btn-cb-edit-meta');
-  if (btnEditMeta && selectedCourse) btnEditMeta.onclick = () => openCourseMetaModal(selectedCourse);
-  const btnNewCourse = document.getElementById('btn-cb-new-course');
-  if (btnNewCourse) btnNewCourse.onclick = () => openCourseMetaModal(null);
-
-  const btnAddMod = document.getElementById('btn-cb-add-mod');
-  if (btnAddMod && selectedCourse) {
-    btnAddMod.onclick = async () => {
-      const nextN = (selectedCourse.modulos?.length || 0) + 1;
-      const titulo = prompt('Título del nuevo módulo / semana:', `SEMANA 0${nextN}: Nuevo Módulo Técnico`);
-      if (titulo) {
-        try {
-          await apiAction('course.addModule', { courseId: selectedCourse.id, titulo });
-          showToast('Semana añadida.');
-          refreshFn();
-        } catch (_) {}
-      }
+  const openModuleModal = (mod = null) => {
+    const nextN = (selectedCourse.modulos?.length || 0) + 1;
+    openModal(`
+      <h3 style="font-size:1.12rem;font-weight:900;margin-bottom:0.85rem">${mod ? 'Renombrar Semana / Módulo' : 'Crear Nueva Semana / Módulo'}</h3>
+      <div class="form-group">
+        <label>Título del Módulo *</label>
+        <input type="text" class="form-control" id="mm-titulo" value="${escapeHTML(mod?.titulo || `SEMANA 0${nextN}: Nuevo Módulo Técnico`)}">
+      </div>
+      <button class="btn btn-primary" id="btn-mm-save" style="width:100%"><i class="ti ti-device-floppy"></i> Guardar Semana</button>
+    `);
+    document.getElementById('btn-mm-save').onclick = async () => {
+      try {
+        await apiAction('course.saveModule', {
+          courseId: selectedCourse.id,
+          moduloId: mod?.id,
+          titulo: document.getElementById('mm-titulo').value
+        });
+        closeModal();
+        showToast(mod ? 'Semana renombrada.' : 'Semana añadida.');
+        refreshFn();
+      } catch (_) {}
     };
-  }
+  };
 
   const openLecModal = (lec = null, modId = null) => {
     const modulos = selectedCourse.modulos || [];
@@ -588,8 +714,16 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
       showToast('Agrega primero una semana/módulo antes de crear una lección.', 'error');
       return;
     }
+    let recursosDraft = (lec?.recursos || []).map((r, i) => ({
+      id: r.id || `rec-${i + 1}`,
+      nombre: r.nombre || '',
+      url: r.url || '',
+      tipo: (r.tipo || 'pdf').toLowerCase()
+    }));
+    let flashcardsDraft = (lec?.flashcards || []).map(f => ({ front: f.front || '', back: f.back || '' }));
+
     openModal(`
-      <h3 style="font-size:1.15rem;font-weight:900;margin-bottom:1rem">${lec ? 'Editar Lección' : 'Agregar Nueva Clase'}</h3>
+      <h3 style="font-size:1.15rem;font-weight:900;margin-bottom:0.85rem">${lec ? 'Editar Lección, Materiales e IA' : 'Agregar Nueva Clase y Materiales'}</h3>
       <div class="form-group">
         <label>Semana Destino</label>
         <select class="form-control" id="lm-mod">
@@ -597,28 +731,119 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         </select>
       </div>
       <div class="form-group"><label>Título de la Clase *</label><input type="text" class="form-control" id="lm-titulo" value="${escapeHTML(lec?.titulo || '')}" placeholder="LECCIÓN 09: Auditoría de Campo"></div>
-      <div class="form-grid-2">
-        <div class="form-group"><label>Modalidad de Clase</label>
+      <div class="form-grid-3">
+        <div class="form-group"><label>Modalidad</label>
           <select class="form-control" id="lm-live">
-            <option value="no" ${!lec?.esEnVivo ? 'selected' : ''}>Video Grabado (YouTube Embed)</option>
+            <option value="no" ${!lec?.esEnVivo ? 'selected' : ''}>Video Grabado (Embed)</option>
             <option value="yes" ${lec?.esEnVivo ? 'selected' : ''}>Sesión en Vivo (Zoom)</option>
           </select>
         </div>
         <div class="form-group"><label>Duración</label><input type="text" class="form-control" id="lm-dur" value="${escapeHTML(lec?.duracion || '2h 00m')}"></div>
+        <div class="form-group"><label>Fecha / Hora (En Vivo)</label><input type="text" class="form-control" id="lm-fecha" value="${escapeHTML(lec?.fechaProgramada || '')}" placeholder="Ej: 15/11 19:00"></div>
       </div>
       <div class="form-group"><label>URL Video Embed o Enlace Sala Zoom</label><input type="text" class="form-control" id="lm-url" value="${escapeHTML(lec?.esEnVivo ? (lec?.zoomUrl || '') : (lec?.video_url || 'https://www.youtube.com/embed/uPCbjEoV2Jc'))}"></div>
-      <div class="form-grid-2">
-        <div class="form-group"><label>Material Descargable (Nombre)</label><input type="text" class="form-control" id="lm-rec-name" value="${escapeHTML(lec?.recursos?.[0]?.nombre || '')}" placeholder="Ej: Matriz_Control.xlsx"></div>
-        <div class="form-group"><label>URL del Material (Drive/PDF)</label><input type="text" class="form-control" id="lm-rec-url" value="${escapeHTML(lec?.recursos?.[0]?.url || '')}" placeholder="https://drive.google.com/..."></div>
+      <div class="form-group"><label>Resumen Académico</label><textarea class="form-control" id="lm-cont" rows="2">${escapeHTML(lec?.contenido || '')}</textarea></div>
+
+      <div style="border:1px solid var(--border);border-radius:10px;padding:0.85rem;margin-bottom:0.85rem;background:var(--bg-page)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.65rem">
+          <strong style="font-size:0.86rem"><i class="ti ti-files"></i> Materiales Descargables y Enlaces (<span id="lm-rec-count">${recursosDraft.length}</span>)</strong>
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+            <label class="btn btn-sm btn-secondary" style="cursor:pointer;margin:0"><i class="ti ti-upload"></i> Subir Archivo<input type="file" id="lm-rec-file" style="display:none"></label>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-lm-add-rec">+ Añadir Fila</button>
+          </div>
+        </div>
+        <div id="lm-rec-list" style="display:flex;flex-direction:column;gap:0.45rem"></div>
       </div>
-      <div class="form-group"><label>Resumen Académico</label><textarea class="form-control" id="lm-cont" rows="3">${escapeHTML(lec?.contenido || '')}</textarea></div>
-      <button class="btn btn-primary" id="btn-lm-save" style="width:100%">Guardar Lección</button>
-    `);
+
+      <div style="border:1px solid var(--border);border-radius:10px;padding:0.85rem;margin-bottom:0.9rem;background:var(--bg-page)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem">
+          <strong style="font-size:0.86rem"><i class="ti ti-sparkles"></i> Guía de Estudio & Flashcards (<span id="lm-fc-count">${flashcardsDraft.length}</span> tarjetas)</strong>
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-lm-ai-kit"><i class="ti ti-sparkles"></i> Generar con IA</button>
+        </div>
+        <textarea class="form-control" id="lm-study-notes" rows="2" placeholder="Síntesis ejecutiva para estudio rápido del alumno...">${escapeHTML(lec?.studyNotes || '')}</textarea>
+      </div>
+
+      <button class="btn btn-primary" id="btn-lm-save" style="width:100%">Guardar Lección y Materiales</button>
+    `, true);
+
+    const syncRecsFromDOM = () => {
+      document.querySelectorAll('.lm-rec-row').forEach((row, idx) => {
+        if (!recursosDraft[idx]) return;
+        recursosDraft[idx].nombre = row.querySelector('.rec-name')?.value || '';
+        recursosDraft[idx].tipo = row.querySelector('.rec-type')?.value || 'pdf';
+        recursosDraft[idx].url = row.querySelector('.rec-url')?.value || '';
+      });
+    };
+
+    const renderRecList = () => {
+      const box = document.getElementById('lm-rec-list');
+      const cnt = document.getElementById('lm-rec-count');
+      if (cnt) cnt.textContent = String(recursosDraft.length);
+      if (recursosDraft.length === 0) {
+        box.innerHTML = `<div style="font-size:0.78rem;color:var(--text-muted)">Sin adjuntos aún. Agrega un PDF, Excel, Word, PPT, video o enlace externo.</div>`;
+        return;
+      }
+      box.innerHTML = recursosDraft.map((r, idx) => `
+        <div class="lm-rec-row" style="display:grid;grid-template-columns:1.2fr 0.7fr 1.4fr auto;gap:0.4rem;align-items:center">
+          <input type="text" class="form-control rec-name" placeholder="Nombre del material" value="${escapeHTML(r.nombre)}">
+          <select class="form-control rec-type">
+            ${['pdf', 'excel', 'word', 'ppt', 'video', 'enlace'].map(t => `<option value="${t}" ${r.tipo === t ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('')}
+          </select>
+          <input type="text" class="form-control rec-url" placeholder="https://... o archivo subido" value="${escapeHTML(r.url)}">
+          <button type="button" class="btn-icon" data-rm-rec="${idx}" title="Quitar"><i class="ti ti-x" style="color:var(--danger)"></i></button>
+        </div>
+      `).join('');
+      box.querySelectorAll('[data-rm-rec]').forEach(btn => {
+        btn.onclick = () => {
+          syncRecsFromDOM();
+          recursosDraft.splice(Number(btn.getAttribute('data-rm-rec')), 1);
+          renderRecList();
+        };
+      });
+    };
+    renderRecList();
+
+    document.getElementById('btn-lm-add-rec').onclick = () => {
+      syncRecsFromDOM();
+      recursosDraft.push({ id: `rec-${Date.now().toString(36)}`, nombre: '', tipo: 'pdf', url: '' });
+      renderRecList();
+    };
+
+    document.getElementById('lm-rec-file').onchange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.size > 1.5 * 1024 * 1024) {
+        showToast('El archivo excede 1.5 MB para almacenamiento local; usa enlace Drive/URL para archivos pesados.', 'error');
+        return;
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      const tipo = ext.includes('xls') ? 'excel' : ext.includes('doc') ? 'word' : ext.includes('ppt') ? 'ppt' : ext === 'mp4' ? 'video' : 'pdf';
+      const reader = new FileReader();
+      reader.onload = () => {
+        syncRecsFromDOM();
+        recursosDraft.push({ id: `rec-${Date.now().toString(36)}`, nombre: file.name, tipo, url: String(reader.result || '#') });
+        renderRecList();
+        showToast(`Archivo "${file.name}" adjuntado.`);
+      };
+      reader.readAsDataURL(file);
+    };
+
+    document.getElementById('btn-lm-ai-kit').onclick = async () => {
+      const lTitle = document.getElementById('lm-titulo').value.trim() || selectedCourse.titulo;
+      const lCont = document.getElementById('lm-cont').value.trim();
+      const kit = await generateLessonStudyKitAI({ courseTitle: selectedCourse.titulo, lessonTitle: lTitle, lessonContent: lCont });
+      document.getElementById('lm-study-notes').value = kit.studyNotes || '';
+      flashcardsDraft = kit.flashcards || [];
+      document.getElementById('lm-fc-count').textContent = String(flashcardsDraft.length);
+      showToast(`${flashcardsDraft.length} flashcards y síntesis generadas.`);
+    };
 
     document.getElementById('btn-lm-save').onclick = async () => {
       try {
+        syncRecsFromDOM();
         const isLive = document.getElementById('lm-live').value === 'yes';
         const urlVal = document.getElementById('lm-url').value.trim();
+        const cleanedRecs = recursosDraft.filter(r => r.nombre.trim() && r.url.trim());
         await apiAction('course.saveLesson', {
           courseId: selectedCourse.id,
           moduloId: document.getElementById('lm-mod').value,
@@ -627,18 +852,309 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
           titulo: document.getElementById('lm-titulo').value,
           duracion: document.getElementById('lm-dur').value,
           esEnVivo: isLive,
+          fechaProgramada: document.getElementById('lm-fecha').value.trim(),
           video_url: isLive ? '' : urlVal,
           zoomUrl: isLive ? urlVal : '',
-          recursoNombre: document.getElementById('lm-rec-name').value.trim(),
-          recursoUrl: document.getElementById('lm-rec-url').value.trim(),
-          contenido: document.getElementById('lm-cont').value
+          contenido: document.getElementById('lm-cont').value,
+          recursos: cleanedRecs,
+          studyNotes: document.getElementById('lm-study-notes').value.trim(),
+          flashcards: flashcardsDraft
         });
         closeModal();
-        showToast('Lección actualizada.');
+        showToast('Lección y materiales actualizados.');
         refreshFn();
       } catch (_) {}
     };
   };
+
+  const openEvaluationBuilderModal = (mod) => {
+    const ev = mod.evaluacion || {};
+    let questionsDraft = (ev.preguntas || []).map(q => ({
+      id: q.id || `q-${Date.now().toString(36)}`,
+      tipo: q.tipo || 'opcion_multiple',
+      bloom: q.bloom || 'Comprender',
+      contextScenario: q.contextScenario || '',
+      texto: q.texto || '',
+      opciones: (q.opciones || [
+        { id: 'a', texto: '' },
+        { id: 'b', texto: '' },
+        { id: 'c', texto: '' }
+      ]).map(o => ({ ...o })),
+      correctaId: q.correctaId || 'a',
+      explicacion: q.explicacion || '',
+      rubrica: Array.isArray(q.rubrica) ? [...q.rubrica] : [],
+      palabrasClave: Array.isArray(q.palabrasClave) ? [...q.palabrasClave] : []
+    }));
+
+    const lessonCtx = (mod.lecciones || []).map(l => `${l.titulo}: ${l.contenido || ''}`).join(' | ');
+    openModal(`
+      <h3 style="font-size:1.18rem;font-weight:900;margin-bottom:0.35rem"><i class="ti ti-clipboard-check"></i> Constructor de Evaluación & Preguntas LLM</h3>
+      <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.85rem">Módulo: <strong>${escapeHTML(mod.titulo)}</strong></p>
+
+      <div class="form-group"><label>Título de la Evaluación *</label><input type="text" class="form-control" id="evb-titulo" value="${escapeHTML(ev.titulo || `Evaluación — ${mod.titulo}`)}"></div>
+      <div class="form-grid-3">
+        <div class="form-group"><label>Apertura</label><input type="text" class="form-control" id="evb-ap" value="${escapeHTML(ev.apertura || 'Inmediata')}"></div>
+        <div class="form-group"><label>Cierre</label><input type="text" class="form-control" id="evb-ci" value="${escapeHTML(ev.cierre || '30/12, 11:59 p.m.')}"></div>
+        <div class="form-group"><label>Tiempo (Minutos)</label><input type="number" class="form-control" id="evb-dur" min="5" max="180" value="${ev.duracionMinutos || 25}"></div>
+      </div>
+      <div class="form-grid-3">
+        <div class="form-group"><label>Intentos Máximos</label><input type="number" class="form-control" id="evb-int" min="1" max="10" value="${ev.intentosMaximos || 3}"></div>
+        <div class="form-group"><label>Nota Mínima (/20)</label><input type="number" class="form-control" id="evb-min" min="1" max="20" value="${ev.puntajeAprobacion || 12}"></div>
+        <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:0.35rem">
+          <label style="display:flex;align-items:center;gap:0.45rem;font-weight:700;font-size:0.8rem"><input type="checkbox" id="evb-mix" ${ev.mezclarPreguntas ? 'checked' : ''}> Mezclar orden de preguntas</label>
+        </div>
+      </div>
+
+      <div style="padding:0.8rem 0.95rem;border-radius:10px;background:var(--primary-soft);margin-bottom:0.85rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem">
+          <strong style="font-size:0.84rem"><i class="ti ti-sparkles"></i> Generador Automático de Preguntas (Bloom + Caso LLM)</strong>
+          <span id="evb-ai-badge" class="badge-pill badge-info">Listo</span>
+        </div>
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center">
+          <input type="text" class="form-control" id="evb-ai-ctx" style="flex:1;min-width:220px" value="${escapeHTML(lessonCtx || selectedCourse.titulo)}" placeholder="Tema o contenido técnico base...">
+          <label style="display:flex;align-items:center;gap:0.35rem;font-size:0.78rem;font-weight:700"><input type="checkbox" id="evb-ai-open" checked> Incluir caso LLM</label>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-evb-ai-gen"><i class="ti ti-sparkles"></i> Generar +4 Preguntas</button>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.65rem">
+        <strong style="font-size:0.88rem">Banco de Preguntas (<span id="evb-q-count">${questionsDraft.length}</span>)</strong>
+        <div style="display:flex;gap:0.4rem">
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-evb-add-mc">+ Opción Múltiple</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-evb-add-open">+ Abierta (Rúbrica LLM)</button>
+        </div>
+      </div>
+
+      <div id="evb-q-list" style="display:flex;flex-direction:column;gap:0.75rem;margin-bottom:1rem"></div>
+
+      <div style="display:flex;gap:0.55rem;flex-wrap:wrap">
+        <button type="button" class="btn btn-primary" id="btn-evb-save" style="flex:1"><i class="ti ti-device-floppy"></i> Guardar Evaluación</button>
+        ${mod.evaluacion ? `<button type="button" class="btn btn-danger" id="btn-evb-del"><i class="ti ti-trash"></i> Quitar Evaluación</button>` : ''}
+      </div>
+    `, true);
+
+    const syncQuestionsFromDOM = () => {
+      document.querySelectorAll('.evb-q-card').forEach((card, idx) => {
+        const q = questionsDraft[idx];
+        if (!q) return;
+        q.bloom = card.querySelector('.q-bloom')?.value || q.bloom;
+        q.contextScenario = card.querySelector('.q-ctx')?.value || '';
+        q.texto = card.querySelector('.q-txt')?.value || '';
+        if (q.tipo === 'abierta_llm') {
+          q.rubrica = (card.querySelector('.q-rub')?.value || '').split('\n').map(s => s.trim()).filter(Boolean);
+          q.palabrasClave = (card.querySelector('.q-kw')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+        } else {
+          const radios = card.querySelector(`.q-corr-${idx}:checked`);
+          if (radios) q.correctaId = radios.value;
+          card.querySelectorAll('.q-opt-inp').forEach((inp, oIdx) => {
+            if (q.opciones[oIdx]) q.opciones[oIdx].texto = inp.value;
+          });
+          q.explicacion = card.querySelector('.q-exp')?.value || '';
+        }
+      });
+    };
+
+    const renderQuestions = () => {
+      const box = document.getElementById('evb-q-list');
+      document.getElementById('evb-q-count').textContent = String(questionsDraft.length);
+      if (questionsDraft.length === 0) {
+        box.innerHTML = `<div style="padding:1rem;border:1px dashed var(--border);border-radius:10px;text-align:center;color:var(--text-muted);font-size:0.82rem">No hay preguntas aún. Usa "Generar +4 Preguntas" o añade preguntas manualmente.</div>`;
+        return;
+      }
+      box.innerHTML = questionsDraft.map((q, idx) => `
+        <div class="evb-q-card" style="padding:0.85rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem">
+            <div style="display:flex;align-items:center;gap:0.45rem">
+              <span class="badge-pill ${q.tipo === 'abierta_llm' ? 'badge-warn' : 'badge-info'}">#${idx + 1} ${q.tipo === 'abierta_llm' ? 'Abierta LLM (Rúbrica)' : 'Opción Múltiple'}</span>
+              <select class="form-control q-bloom" style="width:auto;padding:0.2rem 0.5rem;font-size:0.76rem">
+                ${['Recordar / Comprender', 'Aplicar', 'Analizar / Evaluar', 'Crear / Diseñar'].map(b => `<option value="${b}" ${q.bloom === b ? 'selected' : ''}>${b}</option>`).join('')}
+              </select>
+            </div>
+            <button type="button" class="btn-icon" data-del-q="${idx}" title="Quitar pregunta"><i class="ti ti-trash" style="color:var(--danger)"></i></button>
+          </div>
+          <div class="form-group" style="margin-bottom:0.45rem">
+            <input type="text" class="form-control q-ctx" placeholder="Caso / escenario situacional (opcional)..." value="${escapeHTML(q.contextScenario || '')}">
+          </div>
+          <div class="form-group" style="margin-bottom:0.5rem">
+            <textarea class="form-control q-txt" rows="2" placeholder="Enunciado de la pregunta...">${escapeHTML(q.texto)}</textarea>
+          </div>
+          ${q.tipo === 'abierta_llm' ? `
+            <div class="form-group" style="margin-bottom:0.45rem">
+              <label style="font-size:0.75rem">Criterios de Rúbrica LLM (1 criterio por línea)</label>
+              <textarea class="form-control q-rub" rows="3">${escapeHTML((q.rubrica || []).join('\n'))}</textarea>
+            </div>
+            <div class="form-group" style="margin-bottom:0">
+              <label style="font-size:0.75rem">Palabras clave de respaldo (separadas por coma)</label>
+              <input type="text" class="form-control q-kw" value="${escapeHTML((q.palabrasClave || []).join(', '))}">
+            </div>
+          ` : `
+            <div style="display:flex;flex-direction:column;gap:0.35rem;margin-bottom:0.5rem">
+              ${(q.opciones || []).map((o, oIdx) => `
+                <div style="display:flex;align-items:center;gap:0.45rem">
+                  <input type="radio" class="q-corr-${idx}" name="qcorr_${idx}" value="${escapeHTML(o.id)}" ${q.correctaId === o.id ? 'checked' : ''} title="Respuesta correcta">
+                  <span style="font-weight:800;font-size:0.78rem;width:18px">${escapeHTML(o.id.toUpperCase())})</span>
+                  <input type="text" class="form-control q-opt-inp" value="${escapeHTML(o.texto)}" placeholder="Opción ${oIdx + 1}">
+                </div>
+              `).join('')}
+            </div>
+            <input type="text" class="form-control q-exp" placeholder="Explicación / retroalimentación tras entregar..." value="${escapeHTML(q.explicacion || '')}">
+          `}
+        </div>
+      `).join('');
+
+      box.querySelectorAll('[data-del-q]').forEach(b => {
+        b.onclick = () => {
+          syncQuestionsFromDOM();
+          questionsDraft.splice(Number(b.getAttribute('data-del-q')), 1);
+          renderQuestions();
+        };
+      });
+    };
+    renderQuestions();
+
+    document.getElementById('btn-evb-ai-gen').onclick = async () => {
+      const btn = document.getElementById('btn-evb-ai-gen');
+      btn.disabled = true;
+      btn.innerHTML = `<i class="ti ti-loader"></i> Generando...`;
+      try {
+        syncQuestionsFromDOM();
+        const res = await generateQuestionsAI({
+          courseTitle: selectedCourse.titulo,
+          weekTitle: mod.titulo,
+          lessonContext: document.getElementById('evb-ai-ctx').value,
+          count: 4,
+          includeOpenLLM: document.getElementById('evb-ai-open').checked
+        });
+        questionsDraft = [...questionsDraft, ...(res.preguntas || [])];
+        document.getElementById('evb-ai-badge').textContent = res.source === 'llm-live' ? 'LLM Live' : 'Motor Experto IA';
+        renderQuestions();
+        showToast(`${(res.preguntas || []).length} preguntas generadas con IA.`);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="ti ti-sparkles"></i> Generar +4 Preguntas`;
+      }
+    };
+
+    document.getElementById('btn-evb-add-mc').onclick = () => {
+      syncQuestionsFromDOM();
+      questionsDraft.push({
+        id: `q-${Date.now().toString(36)}`,
+        tipo: 'opcion_multiple',
+        bloom: 'Aplicar',
+        contextScenario: '',
+        texto: '',
+        opciones: [{ id: 'a', texto: '' }, { id: 'b', texto: '' }, { id: 'c', texto: '' }],
+        correctaId: 'a',
+        explicacion: ''
+      });
+      renderQuestions();
+    };
+
+    document.getElementById('btn-evb-add-open').onclick = () => {
+      syncQuestionsFromDOM();
+      questionsDraft.push({
+        id: `q-${Date.now().toString(36)}`,
+        tipo: 'abierta_llm',
+        bloom: 'Analizar / Evaluar',
+        contextScenario: '',
+        texto: '',
+        rubrica: ['Identifica causa raíz y riesgo principal', 'Propone acción correctiva o control jerárquico', 'Referencia normativa aplicable'],
+        palabrasClave: ['control', 'riesgo', 'norma', 'accion']
+      });
+      renderQuestions();
+    };
+
+    document.getElementById('btn-evb-save').onclick = async () => {
+      try {
+        syncQuestionsFromDOM();
+        const validQ = questionsDraft.filter(q => q.texto.trim());
+        await apiAction('course.saveEvaluation', {
+          courseId: selectedCourse.id,
+          moduloId: mod.id,
+          titulo: document.getElementById('evb-titulo').value,
+          apertura: document.getElementById('evb-ap').value,
+          cierre: document.getElementById('evb-ci').value,
+          duracionMinutos: Number(document.getElementById('evb-dur').value) || 25,
+          intentosMaximos: Number(document.getElementById('evb-int').value) || 3,
+          puntajeAprobacion: Number(document.getElementById('evb-min').value) || 12,
+          mezclarPreguntas: document.getElementById('evb-mix').checked,
+          preguntas: validQ
+        });
+        closeModal();
+        showToast('Evaluación y preguntas LLM guardadas.');
+        refreshFn();
+      } catch (_) {}
+    };
+
+    const btnDelEv = document.getElementById('btn-evb-del');
+    if (btnDelEv) {
+      btnDelEv.onclick = async () => {
+        if (!confirm('¿Eliminar la evaluación de esta semana?')) return;
+        try {
+          await apiAction('course.saveEvaluation', { courseId: selectedCourse.id, moduloId: mod.id, action: 'delete' });
+          closeModal();
+          showToast('Evaluación eliminada.');
+          refreshFn();
+        } catch (_) {}
+      };
+    }
+  };
+
+  const btnEditMeta = document.getElementById('btn-cb-edit-meta');
+  if (btnEditMeta && selectedCourse) btnEditMeta.onclick = () => openCourseMetaModal(selectedCourse);
+  const btnNewCourse = document.getElementById('btn-cb-new-course');
+  if (btnNewCourse) btnNewCourse.onclick = () => openCourseMetaModal(null);
+
+  const btnDuplicate = document.getElementById('btn-cb-duplicate');
+  if (btnDuplicate && selectedCourse) {
+    btnDuplicate.onclick = async () => {
+      try {
+        const res = await apiAction('course.duplicate', { courseId: selectedCourse.id });
+        if (res?.course?.id) appState.selectedCourseId = res.course.id;
+        showToast('Curso duplicado correctamente.');
+        refreshFn();
+      } catch (_) {}
+    };
+  }
+
+  const btnDeleteCourse = document.getElementById('btn-cb-delete-course');
+  if (btnDeleteCourse && selectedCourse) {
+    btnDeleteCourse.onclick = async () => {
+      if (!confirm(`¿Eliminar permanentemente "${selectedCourse.titulo}"?`)) return;
+      try {
+        await apiAction('course.delete', { courseId: selectedCourse.id });
+        appState.selectedCourseId = null;
+        showToast('Programa eliminado del catálogo.');
+        refreshFn();
+      } catch (_) {}
+    };
+  }
+
+  const btnAddMod = document.getElementById('btn-cb-add-mod');
+  if (btnAddMod && selectedCourse) btnAddMod.onclick = () => openModuleModal(null);
+
+  container.querySelectorAll('[data-ren-mod]').forEach(b => {
+    b.onclick = () => {
+      const m = selectedCourse.modulos.find(x => x.id === b.getAttribute('data-ren-mod'));
+      if (m) openModuleModal(m);
+    };
+  });
+  container.querySelectorAll('[data-del-mod]').forEach(b => {
+    b.onclick = async () => {
+      if (!confirm('¿Eliminar esta semana junto con sus clases y evaluación?')) return;
+      try {
+        await apiAction('course.saveModule', { courseId: selectedCourse.id, moduloId: b.getAttribute('data-del-mod'), action: 'delete' });
+        showToast('Semana eliminada.');
+        refreshFn();
+      } catch (_) {}
+    };
+  });
+  container.querySelectorAll('[data-cfg-eval]').forEach(b => {
+    b.onclick = () => {
+      const m = selectedCourse.modulos.find(x => x.id === b.getAttribute('data-cfg-eval'));
+      if (m) openEvaluationBuilderModal(m);
+    };
+  });
 
   const btnAddLec = document.getElementById('btn-cb-add-lec');
   if (btnAddLec && selectedCourse) btnAddLec.onclick = () => openLecModal(null, selectedCourse.modulos?.[0]?.id);

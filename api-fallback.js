@@ -298,7 +298,7 @@
     }
 
     if (type === 'student.submitEval') {
-      const { courseId, evalId, answers } = payload;
+      const { courseId, evalId, answers = {}, openResults = {}, tabSwitches = 0 } = payload;
       if (activeUser.b2bId && db.b2b[activeUser.b2bId] && db.b2b[activeUser.b2bId].habilitarExamenes === false) {
         return jsonRes({ error: 'Las evaluaciones están deshabilitadas para tu empresa.' }, 403);
       }
@@ -317,22 +317,58 @@
         return jsonRes({ error: 'Has alcanzado el número máximo de intentos para esta evaluación.' }, 400);
       }
 
+      const totalQ = ev.preguntas.length || 1;
+      let sumScore = 0;
       let correct = 0;
-      const totalQ = ev.preguntas.length;
+      const questionFeedback = [];
+
       ev.preguntas.forEach(q => {
-        if (answers && answers[q.id] === q.correctaId) correct++;
+        if (q.tipo === 'abierta_llm') {
+          const llmRes = openResults[q.id] || { score: 0, feedback: 'Sin respuesta evaluada.', criteriaBreakdown: [], source: 'expert-engine' };
+          const qScore = Math.max(0, Math.min(20, Number(llmRes.score || 0)));
+          sumScore += qScore;
+          if (qScore >= (ev.puntajeAprobacion || 12)) correct++;
+          questionFeedback.push({
+            id: q.id,
+            tipo: 'abierta_llm',
+            score: qScore,
+            passed: qScore >= (ev.puntajeAprobacion || 12),
+            feedback: llmRes.feedback,
+            criteriaBreakdown: llmRes.criteriaBreakdown || [],
+            source: llmRes.source || 'expert-engine'
+          });
+        } else {
+          const isOk = answers && answers[q.id] === q.correctaId;
+          if (isOk) {
+            correct++;
+            sumScore += 20;
+          }
+          const rightOpt = (q.opciones || []).find(o => o.id === q.correctaId);
+          questionFeedback.push({
+            id: q.id,
+            tipo: 'opcion_multiple',
+            score: isOk ? 20 : 0,
+            passed: isOk,
+            feedback: isOk
+              ? (q.explicacion || 'Respuesta correcta.')
+              : `${q.explicacion ? q.explicacion + ' ' : ''}Respuesta esperada: "${rightOpt?.texto || ''}".`
+          });
+        }
       });
-      const score = totalQ > 0 ? Math.round((correct / totalQ) * 20) : 20;
+
+      const score = Math.round(sumScore / totalQ);
       const passed = score >= (ev.puntajeAprobacion || 12);
 
       prev.attempts += 1;
       if (prev.bestScore === null || score > prev.bestScore) prev.bestScore = score;
       if (passed) prev.passed = true;
+      prev.lastFeedback = questionFeedback;
+      prev.tabSwitches = Number(tabSwitches) || 0;
       enr.evals[evalId] = prev;
       db.enrollments[activeUser.email][courseId] = enr;
 
       const certCode = issueCertificateIfEligible(db, activeUser, course, enr);
-      addAudit(db, activeUser.email, activeUser.rol, 'Evaluación Rendida', `${ev.titulo} (${course.titulo}) — Nota: ${score}/20.`);
+      addAudit(db, activeUser.email, activeUser.rol, 'Evaluación Mixta / LLM', `${ev.titulo} (${course.titulo}) — Nota: ${score}/20 (Cambios pestaña: ${prev.tabSwitches}).`);
       await persistDB(db);
       return jsonRes({
         success: true,
@@ -340,6 +376,7 @@
         passed,
         correct,
         totalQ,
+        questionFeedback,
         attemptsLeft: Math.max(0, ev.intentosMaximos - prev.attempts),
         certificateCode: certCode
       });
@@ -627,10 +664,11 @@
         if (activeUser.rol !== 'master' && targetCourse.ownerB2B !== activeUser.b2bId) {
           return jsonRes({ error: 'Solo el Administrador Master puede editar el catálogo maestro global.' }, 403);
         }
+        const nextOwner = activeUser.rol === 'master' ? (payload.ownerB2B || null) : targetCourse.ownerB2B;
         db.courses[idx] = {
           ...targetCourse,
           titulo,
-          codigo: payload.codigo || targetCourse.codigo,
+          codigo: (payload.codigo || targetCourse.codigo).toUpperCase(),
           categoria: payload.categoria || targetCourse.categoria,
           nivel: payload.nivel || targetCourse.nivel,
           modalidad: payload.modalidad || targetCourse.modalidad,
@@ -638,10 +676,13 @@
           precio: Number(payload.precio) || 0,
           fechaInicio: payload.fechaInicio || targetCourse.fechaInicio,
           fechaFin: payload.fechaFin || targetCourse.fechaFin,
+          convocatoria: payload.convocatoria || targetCourse.convocatoria || 'abierta',
           acreditacionCIP: Boolean(payload.acreditacionCIP),
+          ownerB2B: nextOwner,
           descripcion: payload.descripcion || targetCourse.descripcion,
           miniatura: payload.miniatura || targetCourse.miniatura,
           whatsappGroup: payload.whatsappGroup || targetCourse.whatsappGroup,
+          asesorUrl: payload.asesorUrl || targetCourse.asesorUrl || 'https://wa.me/51901931739',
           brochure: payload.brochure || targetCourse.brochure,
           profesor: {
             ...targetCourse.profesor,
@@ -662,6 +703,25 @@
           }
         }
         const newId = `c-${Date.now()}`;
+        const initialModules = Array.isArray(payload.modulos) && payload.modulos.length > 0
+          ? payload.modulos.map((m, mi) => ({
+              id: `mod-${Date.now()}-${mi}`,
+              titulo: m.titulo,
+              orden: mi,
+              lecciones: (m.lecciones || []).map((l, li) => ({
+                id: `lec-${Date.now()}-${mi}-${li}`,
+                titulo: l.titulo,
+                contenido: l.contenido || '',
+                video_url: l.esEnVivo ? '' : (l.video_url || 'https://www.youtube.com/embed/uPCbjEoV2Jc'),
+                esEnVivo: Boolean(l.esEnVivo),
+                zoomUrl: l.zoomUrl || 'https://zoom.us',
+                duracion: l.duracion || '2h 00m',
+                recursos: Array.isArray(l.recursos) ? l.recursos : []
+              })),
+              evaluacion: m.evaluacion || null
+            }))
+          : [{ id: `mod-${Date.now()}`, titulo: 'SEMANA 01: Fundamentos del Programa', orden: 0, lecciones: [], evaluacion: null }];
+
         db.courses.unshift({
           id: newId,
           codigo: (payload.codigo || titulo.slice(0, 3)).toUpperCase(),
@@ -675,7 +735,7 @@
           precio: Number(payload.precio) || 0,
           fechaInicio: payload.fechaInicio || '2026-12-01',
           fechaFin: payload.fechaFin || '2027-01-15',
-          convocatoria: 'abierta',
+          convocatoria: payload.convocatoria || 'abierta',
           acreditacionCIP: Boolean(payload.acreditacionCIP),
           ownerB2B,
           miniatura: payload.miniatura || 'https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&q=80&w=900',
@@ -687,17 +747,9 @@
             especialidad: 'Especialista Senior'
           },
           whatsappGroup: payload.whatsappGroup || 'https://rebrand.ly/ssomacipg',
-          asesorUrl: 'https://wa.me/51901931739',
+          asesorUrl: payload.asesorUrl || 'https://wa.me/51901931739',
           brochure: payload.brochure || '#',
-          modulos: [
-            {
-              id: `mod-${Date.now()}`,
-              titulo: 'SEMANA 01: Fundamentos del Programa',
-              orden: 0,
-              lecciones: [],
-              evaluacion: null
-            }
-          ]
+          modulos: initialModules
         });
         if (ownerB2B && db.b2b[ownerB2B]) {
           db.b2b[ownerB2B].allowedCourses = db.b2b[ownerB2B].allowedCourses || [];
@@ -705,6 +757,65 @@
         }
       }
       addAudit(db, activeUser.email, activeUser.rol, 'Gestión de Catálogo', `Guardó curso: ${titulo}.`);
+      await persistDB(db);
+      return jsonRes({ success: true });
+    }
+
+    if (type === 'course.delete') {
+      if (!['master', 'empresa'].includes(activeUser.rol)) return jsonRes({ error: 'Sin permisos.' }, 403);
+      const idx = db.courses.findIndex(c => c.id === payload.courseId);
+      if (idx === -1) return jsonRes({ error: 'Curso no encontrado.' }, 404);
+      if (activeUser.rol !== 'master' && db.courses[idx].ownerB2B !== activeUser.b2bId) {
+        return jsonRes({ error: 'Solo el Administrador Master puede eliminar cursos globales.' }, 403);
+      }
+      const removed = db.courses.splice(idx, 1)[0];
+      Object.values(db.b2b || {}).forEach(b => {
+        if (Array.isArray(b.allowedCourses)) b.allowedCourses = b.allowedCourses.filter(id => id !== removed.id);
+      });
+      addAudit(db, activeUser.email, activeUser.rol, 'Eliminación de Curso', `Eliminó curso ${removed.titulo}.`);
+      await persistDB(db);
+      return jsonRes({ success: true });
+    }
+
+    if (type === 'course.duplicate') {
+      if (!['master', 'empresa'].includes(activeUser.rol)) return jsonRes({ error: 'Sin permisos.' }, 403);
+      const orig = db.courses.find(c => c.id === payload.courseId);
+      if (!orig) return jsonRes({ error: 'Curso no encontrado.' }, 404);
+      const clone = JSON.parse(JSON.stringify(orig));
+      clone.id = `c-${Date.now()}`;
+      clone.titulo = `${orig.titulo} (Copia)`;
+      clone.ownerB2B = activeUser.rol === 'master' ? orig.ownerB2B : activeUser.b2bId;
+      db.courses.unshift(clone);
+      addAudit(db, activeUser.email, activeUser.rol, 'Duplicación de Curso', `Duplicó ${orig.titulo}.`);
+      await persistDB(db);
+      return jsonRes({ success: true, courseId: clone.id });
+    }
+
+    if (type === 'course.saveModule') {
+      if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
+      const course = db.courses.find(c => c.id === payload.courseId);
+      if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
+      if (activeUser.rol !== 'master' && course.ownerB2B && course.ownerB2B !== activeUser.b2bId) {
+        return jsonRes({ error: 'Sin permisos sobre este curso.' }, 403);
+      }
+      if (payload.action === 'delete') {
+        course.modulos = (course.modulos || []).filter(m => m.id !== payload.moduloId);
+      } else {
+        const modTitle = (payload.titulo || '').trim();
+        if (!modTitle) return jsonRes({ error: 'El título de la semana es obligatorio.' }, 400);
+        if (payload.moduloId) {
+          const mod = (course.modulos || []).find(m => m.id === payload.moduloId);
+          if (mod) mod.titulo = modTitle;
+        } else {
+          course.modulos.push({
+            id: `mod-${Date.now()}`,
+            titulo: modTitle,
+            orden: course.modulos.length,
+            lecciones: [],
+            evaluacion: null
+          });
+        }
+      }
       await persistDB(db);
       return jsonRes({ success: true });
     }
@@ -737,6 +848,15 @@
         return jsonRes({ error: 'Sin permisos sobre este programa.' }, 403);
       }
       const action = payload.action || 'add';
+      const normalizedRecursos = Array.isArray(payload.recursos)
+        ? payload.recursos.filter(r => r && r.nombre).map((r, i) => ({
+            id: r.id || `rec-${Date.now()}-${i}`,
+            nombre: r.nombre,
+            url: r.url || '#',
+            tipo: r.tipo || 'pdf'
+          }))
+        : (payload.recursoNombre ? [{ id: `rec-${Date.now()}`, nombre: payload.recursoNombre, url: payload.recursoUrl || '#', tipo: payload.recursoTipo || 'pdf' }] : []);
+
       if (action === 'delete') {
         course.modulos.forEach(m => { m.lecciones = (m.lecciones || []).filter(l => l.id !== payload.lessonId); });
       } else {
@@ -753,12 +873,11 @@
               lec.video_url = payload.video_url || '';
               lec.esEnVivo = Boolean(payload.esEnVivo);
               lec.zoomUrl = payload.zoomUrl || '';
+              lec.fechaProgramada = payload.fechaProgramada || lec.fechaProgramada || '';
               lec.duracion = payload.duracion || '2h 00m';
-              if (payload.recursoNombre && payload.recursoUrl) {
-                lec.recursos = [{ id: `rec-${Date.now()}`, nombre: payload.recursoNombre, url: payload.recursoUrl, tipo: payload.recursoTipo || 'pdf' }];
-              } else if (!payload.recursoNombre) {
-                lec.recursos = [];
-              }
+              lec.recursos = normalizedRecursos;
+              if (payload.studyNotes !== undefined) lec.studyNotes = payload.studyNotes;
+              if (Array.isArray(payload.flashcards)) lec.flashcards = payload.flashcards;
               if (payload.moduloId && m.id !== payload.moduloId) {
                 m.lecciones.splice(idx, 1);
                 movedLec = lec;
@@ -786,11 +905,44 @@
             zoomUrl: payload.zoomUrl || 'https://zoom.us',
             fechaProgramada: payload.fechaProgramada || new Date().toISOString(),
             duracion: payload.duracion || '2h 00m',
-            recursos: payload.recursoNombre ? [{ id: `rec-${Date.now()}`, nombre: payload.recursoNombre, url: payload.recursoUrl || '#', tipo: payload.recursoTipo || 'pdf' }] : []
+            recursos: normalizedRecursos,
+            studyNotes: payload.studyNotes || '',
+            flashcards: Array.isArray(payload.flashcards) ? payload.flashcards : []
           });
         }
       }
-      addAudit(db, activeUser.email, activeUser.rol, 'Edición de Lecciones', `${action.toUpperCase()} en ${course.titulo}.`);
+      addAudit(db, activeUser.email, activeUser.rol, 'Edición de Lecciones y Materiales', `${action.toUpperCase()} en ${course.titulo}.`);
+      await persistDB(db);
+      return jsonRes({ success: true });
+    }
+
+    if (type === 'course.saveEvaluation') {
+      if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
+      const course = db.courses.find(c => c.id === payload.courseId);
+      if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
+      if (activeUser.rol !== 'master' && course.ownerB2B && course.ownerB2B !== activeUser.b2bId) {
+        return jsonRes({ error: 'Sin permisos sobre este programa.' }, 403);
+      }
+      const mod = (course.modulos || []).find(m => m.id === payload.moduloId);
+      if (!mod) return jsonRes({ error: 'Semana/Módulo no encontrado.' }, 404);
+      if (payload.action === 'delete') {
+        mod.evaluacion = null;
+      } else {
+        const titulo = (payload.titulo || '').trim();
+        if (!titulo) return jsonRes({ error: 'El título de la evaluación es obligatorio.' }, 400);
+        mod.evaluacion = {
+          id: mod.evaluacion?.id || `eval-${Date.now()}`,
+          titulo,
+          apertura: payload.apertura || 'Disponible ahora',
+          cierre: payload.cierre || '31/12, 11:59 p.m.',
+          duracionMinutos: Math.max(5, Number(payload.duracionMinutos) || 25),
+          intentosMaximos: Math.max(1, Number(payload.intentosMaximos) || 2),
+          puntajeAprobacion: Math.max(1, Math.min(20, Number(payload.puntajeAprobacion) || 12)),
+          mezclarPreguntas: Boolean(payload.mezclarPreguntas),
+          preguntas: Array.isArray(payload.preguntas) ? payload.preguntas : []
+        };
+      }
+      addAudit(db, activeUser.email, activeUser.rol, 'Configuración Evaluación / LLM', `Actualizó evaluación en ${course.titulo} (${mod.titulo}).`);
       await persistDB(db);
       return jsonRes({ success: true });
     }
@@ -952,9 +1104,31 @@
         ...db.settings,
         ...payload,
         authorities: { ...db.settings.authorities, ...(payload.authorities || {}) },
-        paymentMethods: { ...db.settings.paymentMethods, ...(payload.paymentMethods || {}) }
+        paymentMethods: { ...db.settings.paymentMethods, ...(payload.paymentMethods || {}) },
+        llm: { ...(db.settings.llm || {}), ...(payload.llm || {}) }
       };
-      addAudit(db, realUser.email, 'MASTER', 'Ajustes Globales SaaS', `Actualizó configuración financiera / autoridades firmantes.`);
+      addAudit(db, realUser.email, 'MASTER', 'Ajustes Globales SaaS', `Actualizó configuración financiera / motor IA / firmas.`);
+      await persistDB(db);
+      return jsonRes({ success: true });
+    }
+
+    if (type === 'master.manualEnroll') {
+      const { targetEmail, courseId } = payload;
+      const targetUser = db.users.find(u => u.email === targetEmail);
+      const course = db.courses.find(c => c.id === courseId);
+      if (!targetUser || !course) return jsonRes({ error: 'Usuario o curso no encontrado.' }, 404);
+      db.enrollments[targetEmail] = db.enrollments[targetEmail] || {};
+      if (!db.enrollments[targetEmail][courseId]) {
+        db.enrollments[targetEmail][courseId] = {
+          enrolledAt: new Date().toISOString().slice(0, 10),
+          lecCompleted: {},
+          evals: {},
+          notes: {},
+          passed: false,
+          certificateCode: null
+        };
+      }
+      addAudit(db, realUser.email, 'MASTER', 'Matrícula Manual Directa', `Matriculó a ${targetEmail} en ${course.titulo}.`);
       await persistDB(db);
       return jsonRes({ success: true });
     }

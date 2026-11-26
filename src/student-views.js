@@ -3,6 +3,19 @@ import {
   appState, apiAction, navigateTo, getCourseProgress, openModal, closeModal, showToast, escapeHTML
 } from './state.js';
 import { generateCertificatePDF, generateOrderInvoicePDF } from './pdf-generators.js';
+import {
+  gradeOpenAnswerWithLLM, generateLessonStudyKitAI, askClassroomTutorAI
+} from './llm-engine.js';
+
+let activeExamTimer = null;
+let activeProctorHandler = null;
+const classroomChatHistory = {};
+const generatedStudyKits = {};
+
+function clearExamWatchers() {
+  if (activeExamTimer) { clearInterval(activeExamTimer); activeExamTimer = null; }
+  if (activeProctorHandler) { document.removeEventListener('visibilitychange', activeProctorHandler); activeProctorHandler = null; }
+}
 
 export function renderStudentDashboardView(root) {
   const user = appState.user;
@@ -151,6 +164,7 @@ export function renderMyCoursesView(root) {
 }
 
 export function renderClassroomProView(root) {
+  clearExamWatchers();
   const user = appState.user;
   const course = (appState.db?.courses || []).find(c => c.id === appState.selectedCourseId) || appState.db.courses[0];
   if (!course) return;
@@ -201,7 +215,7 @@ export function renderClassroomProView(root) {
                 <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:2rem;text-align:center">
                   <i class="ti ti-brand-zoom" style="font-size:3.5rem;color:#38bdf8;margin-bottom:0.5rem"></i>
                   <h4 style="font-size:1.25rem;font-weight:800">Sesión Sincrónica en Vivo vía Zoom</h4>
-                  <p style="color:#94a3b8;font-size:0.86rem;margin:0.35rem 0 1rem">Duración estimada: ${escapeHTML(activeLec.duracion || '2h 00m')}</p>
+                  <p style="color:#94a3b8;font-size:0.86rem;margin:0.35rem 0 1rem">Duración estimada: ${escapeHTML(activeLec.duracion || '2h 00m')}${activeLec.fechaProgramada ? ` • Programada: ${escapeHTML(activeLec.fechaProgramada)}` : ''}</p>
                   <a href="${escapeHTML(activeLec.zoomUrl || 'https://zoom.us')}" target="_blank" class="btn btn-lime"><i class="ti ti-external-link"></i> Ingresar a Sala Zoom</a>
                 </div>
               `
@@ -234,6 +248,7 @@ export function renderClassroomProView(root) {
             { id: 'about', label: 'Sobre el curso' },
             ...(allowExams ? [{ id: 'evals', label: 'Evaluaciones' }] : []),
             { id: 'materials', label: 'Materiales' },
+            { id: 'tutor', label: 'Tutor IA & Flashcards' },
             { id: 'cert', label: 'Certificación' },
             { id: 'comments', label: 'Comentarios' },
             { id: 'notes', label: 'Mis Apuntes' }
@@ -364,23 +379,131 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
   }
 
   if (tab === 'materials') {
+    const activeRecs = (activeLec?.recursos || []).map(r => ({ ...r, leccion: activeLec.titulo }));
     const allRecs = (course.modulos || []).flatMap(m => (m.lecciones || []).flatMap(l => (l.recursos || []).map(r => ({ ...r, leccion: l.titulo }))));
+    const renderMatRow = (r) => {
+      const isData = String(r.url || '').startsWith('data:');
+      return `
+        <a href="${escapeHTML(r.url || '#')}" ${isData ? `download="${escapeHTML(r.nombre)}"` : 'target="_blank"'} style="display:flex;align-items:center;justify-content:space-between;padding:0.8rem 1rem;border:1px solid var(--border);border-radius:10px;text-decoration:none;color:var(--text-main);background:var(--bg-page)">
+          <div>
+            <div style="font-weight:800;font-size:0.86rem">${escapeHTML(r.nombre)}</div>
+            <div style="font-size:0.74rem;color:var(--text-muted)">${escapeHTML(r.leccion)} • Formato ${escapeHTML((r.tipo || 'PDF').toUpperCase())}</div>
+          </div>
+          <span class="btn btn-sm btn-secondary"><i class="ti ti-download"></i> ${isData ? 'Descargar' : 'Abrir'}</span>
+        </a>
+      `;
+    };
     panel.innerHTML = `
-      <h4 style="font-weight:800;margin-bottom:0.85rem"><i class="ti ti-files"></i> Materiales Descargables del Programa</h4>
+      ${activeRecs.length > 0 ? `
+        <h4 style="font-weight:800;margin-bottom:0.65rem"><i class="ti ti-folder-check"></i> Materiales de esta Sesión (${activeRecs.length})</h4>
+        <div style="display:flex;flex-direction:column;gap:0.55rem;margin-bottom:1.25rem">
+          ${activeRecs.map(renderMatRow).join('')}
+        </div>
+      ` : ''}
+      <h4 style="font-weight:800;margin-bottom:0.75rem"><i class="ti ti-files"></i> Todos los Materiales del Programa (${allRecs.length})</h4>
       ${allRecs.length === 0 ? `<p style="color:var(--text-muted)">Los materiales de esta sesión se publicarán próximamente.</p>` : `
         <div style="display:flex;flex-direction:column;gap:0.6rem">
-          ${allRecs.map(r => `
-            <a href="${escapeHTML(r.url || '#')}" target="_blank" style="display:flex;align-items:center;justify-content:space-between;padding:0.8rem 1rem;border:1px solid var(--border);border-radius:10px;text-decoration:none;color:var(--text-main);background:var(--bg-page)">
-              <div>
-                <div style="font-weight:800;font-size:0.86rem">${escapeHTML(r.nombre)}</div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">${escapeHTML(r.leccion)} • Formato ${escapeHTML((r.tipo || 'PDF').toUpperCase())}</div>
-              </div>
-              <span class="btn btn-sm btn-secondary"><i class="ti ti-download"></i> Abrir</span>
-            </a>
-          `).join('')}
+          ${allRecs.map(renderMatRow).join('')}
         </div>
       `}
     `;
+    return;
+  }
+
+  if (tab === 'tutor') {
+    const kitKey = `${course.id}:${activeLec?.id || 'course'}`;
+    const storedKit = (activeLec?.flashcards?.length || activeLec?.studyNotes)
+      ? { studyNotes: activeLec.studyNotes, flashcards: activeLec.flashcards || [], source: 'curso' }
+      : generatedStudyKits[kitKey] || null;
+    if (!classroomChatHistory[kitKey]) {
+      classroomChatHistory[kitKey] = [
+        { role: 'ai', text: `Hola ${(appState.user?.nombre || 'Alumno')}, soy tu Tutor IA para "${activeLec?.titulo || course.titulo}". Pregúntame sobre normativa, casos prácticos o criterios de evaluación.`, source: 'tutor' }
+      ];
+    }
+    const msgs = classroomChatHistory[kitKey];
+
+    panel.innerHTML = `
+      <div class="form-grid-2" style="align-items:start;gap:1.1rem">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.65rem;flex-wrap:wrap">
+            <h4 style="font-weight:900"><i class="ti ti-cards"></i> Guía de Estudio & Flashcards Activas</h4>
+            <button class="btn btn-sm btn-secondary" id="btn-gen-study-kit"><i class="ti ti-sparkles"></i> ${storedKit ? 'Regenerar con IA' : 'Generar Kit IA'}</button>
+          </div>
+          ${storedKit ? `
+            <div style="padding:0.85rem;border-radius:10px;background:var(--primary-soft);margin-bottom:0.8rem;font-size:0.82rem;color:var(--text-main)">
+              <strong style="display:block;margin-bottom:0.25rem;color:var(--primary)">Síntesis Clave de la Lección:</strong>
+              ${escapeHTML(storedKit.studyNotes)}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:0.55rem">
+              ${(storedKit.flashcards || []).map((fc, i) => `
+                <div class="flashcard-box" data-fc-idx="${i}" style="padding:0.8rem 0.95rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page);cursor:pointer">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
+                    <strong style="font-size:0.83rem">${i + 1}. ${escapeHTML(fc.front)}</strong>
+                    <span class="badge-pill badge-info">Ver respuesta</span>
+                  </div>
+                  <div class="fc-back" style="display:none;margin-top:0.55rem;padding-top:0.55rem;border-top:1px dashed var(--border);font-size:0.81rem;color:var(--primary);font-weight:700">${escapeHTML(fc.back)}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div style="padding:1rem;border:1px dashed var(--border);border-radius:10px;color:var(--text-muted);font-size:0.82rem">Presiona "Generar Kit IA" para sintetizar esta clase y obtener tarjetas de repaso activo.</div>`}
+        </div>
+
+        <div style="border:1px solid var(--border);border-radius:12px;padding:0.95rem;background:var(--bg-page)">
+          <h4 style="font-weight:900;margin-bottom:0.55rem"><i class="ti ti-sparkles"></i> Tutor IA Contextual de la Clase</h4>
+          <div id="tutor-chat-log" style="display:flex;flex-direction:column;gap:0.55rem;max-height:280px;overflow-y:auto;margin-bottom:0.75rem;padding-right:0.25rem">
+            ${msgs.map(m => `
+              <div style="padding:0.65rem 0.8rem;border-radius:10px;font-size:0.81rem;line-height:1.45;${m.role === 'user' ? 'background:var(--primary);color:#fff;align-self:flex-end;max-width:88%' : 'background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);max-width:94%'}">
+                <div style="white-space:pre-line">${escapeHTML(m.text)}</div>
+              </div>
+            `).join('')}
+          </div>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.55rem">
+            ${['¿Qué entra en la evaluación?', 'Resume las normas clave', 'Dame un caso práctico'].map(q => `<button type="button" class="btn btn-sm btn-secondary tutor-quick" data-tq="${escapeHTML(q)}" style="font-size:0.72rem">${escapeHTML(q)}</button>`).join('')}
+          </div>
+          <div style="display:flex;gap:0.45rem">
+            <input type="text" class="form-control" id="tutor-chat-input" placeholder="Consulta al Tutor IA sobre esta sesión...">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-tutor-send"><i class="ti ti-send"></i></button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    panel.querySelectorAll('.flashcard-box').forEach(box => {
+      box.onclick = () => {
+        const back = box.querySelector('.fc-back');
+        if (back) back.style.display = back.style.display === 'none' ? 'block' : 'none';
+      };
+    });
+    document.getElementById('btn-gen-study-kit').onclick = async () => {
+      generatedStudyKits[kitKey] = await generateLessonStudyKitAI({
+        courseTitle: course.titulo,
+        lessonTitle: activeLec?.titulo || course.titulo,
+        lessonContent: activeLec?.contenido || course.descripcion
+      });
+      if (activeLec) {
+        activeLec.studyNotes = generatedStudyKits[kitKey].studyNotes;
+        activeLec.flashcards = generatedStudyKits[kitKey].flashcards;
+      }
+      renderClassroomProView(root);
+    };
+    const sendTutorPrompt = async (txt) => {
+      const question = (txt || document.getElementById('tutor-chat-input').value).trim();
+      if (!question) return;
+      classroomChatHistory[kitKey].push({ role: 'user', text: question });
+      document.getElementById('tutor-chat-input').value = '';
+      const reply = await askClassroomTutorAI({
+        courseTitle: course.titulo,
+        lessonTitle: activeLec?.titulo || '',
+        lessonContent: activeLec?.contenido || course.descripcion,
+        userQuestion: question
+      });
+      classroomChatHistory[kitKey].push({ role: 'ai', text: reply.answer, source: reply.source });
+      renderClassroomProView(root);
+    };
+    document.getElementById('btn-tutor-send').onclick = () => sendTutorPrompt();
+    panel.querySelectorAll('.tutor-quick').forEach(b => {
+      b.onclick = () => sendTutorPrompt(b.getAttribute('data-tq'));
+    });
     return;
   }
 
@@ -453,61 +576,151 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
     appState.activeEvalId = selectedEval.id;
     const evState = enr.evals?.[selectedEval.id] || { attempts: 0, bestScore: null, passed: false };
     const noAttemptsLeft = evState.attempts >= selectedEval.intentosMaximos;
+    const durMin = Number(selectedEval.duracionMinutos || 25);
+    const questions = selectedEval.mezclarPreguntas
+      ? [...(selectedEval.preguntas || [])].sort((a, b) => a.id.localeCompare(b.id))
+      : (selectedEval.preguntas || []);
 
     panel.innerHTML = `
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1rem">
         ${evals.map(e => `<button class="btn btn-sm ${e.id === selectedEval.id ? 'btn-primary' : 'btn-secondary'}" data-switch-ev="${escapeHTML(e.id)}">${escapeHTML((e.titulo || '').split('—')[0])}</button>`).join('')}
       </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;padding:0.85rem;background:var(--bg-subtle);border-radius:10px;margin-bottom:1rem">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;padding:0.85rem;background:var(--bg-subtle);border-radius:10px;margin-bottom:1rem">
         <div>
           <div style="font-weight:800;font-size:0.95rem">${escapeHTML(selectedEval.titulo)}</div>
-          <div style="font-size:0.76rem;color:var(--text-muted)">Nota mínima: ${selectedEval.puntajeAprobacion}/20 • Intentos realizados: ${evState.attempts}/${selectedEval.intentosMaximos}</div>
+          <div style="font-size:0.76rem;color:var(--text-muted)">Nota mínima: ${selectedEval.puntajeAprobacion}/20 • Intentos: ${evState.attempts}/${selectedEval.intentosMaximos} • Duración: ${durMin} min</div>
         </div>
-        <span class="badge-pill ${evState.passed ? 'badge-ok' : 'badge-warn'}">
-          ${evState.bestScore !== null ? `Mejor Nota: ${evState.bestScore}/20` : 'Sin rendir'}
-        </span>
+        <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap">
+          <span class="badge-pill badge-info" id="eval-timer-badge"><i class="ti ti-clock"></i> ${durMin}:00</span>
+          <span class="badge-pill badge-info" id="eval-proctor-badge" title="Cambios de pestaña detectados">Cambios pestaña: 0</span>
+          <span class="badge-pill ${evState.passed ? 'badge-ok' : 'badge-warn'}">
+            ${evState.bestScore !== null ? `Mejor Nota: ${evState.bestScore}/20` : 'Sin rendir'}
+          </span>
+        </div>
       </div>
 
+      ${Array.isArray(evState.lastFeedback) && evState.lastFeedback.length > 0 ? `
+        <div style="padding:0.95rem;border:1px solid var(--border);border-radius:12px;background:var(--bg-page);margin-bottom:1.1rem">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.65rem;flex-wrap:wrap;gap:0.5rem">
+            <strong style="font-size:0.88rem"><i class="ti ti-report-analytics"></i> Retroalimentación del Último Intento</strong>
+            <span style="font-size:0.75rem;color:var(--text-muted)">Cambios de pestaña registrados: ${evState.tabSwitches || 0}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.55rem">
+            ${evState.lastFeedback.map((fb, fIdx) => `
+              <div style="padding:0.65rem 0.85rem;border-radius:8px;border:1px solid var(--border);background:var(--bg-surface);font-size:0.8rem">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.25rem;flex-wrap:wrap">
+                  <strong>Pregunta ${fIdx + 1} (${fb.tipo === 'abierta_llm' ? 'Caso Abierto LLM' : 'Opción Múltiple'})</strong>
+                  <span class="badge-pill ${fb.passed ? 'badge-ok' : 'badge-err'}">${fb.score}/20 • ${escapeHTML(fb.source || 'eval')}</span>
+                </div>
+                ${fb.feedback ? `<div style="color:var(--text-secondary)">${escapeHTML(fb.feedback)}</div>` : ''}
+                ${Array.isArray(fb.criteriaBreakdown) && fb.criteriaBreakdown.length > 0 ? `
+                  <div style="margin-top:0.4rem;display:flex;flex-direction:column;gap:0.2rem">
+                    ${fb.criteriaBreakdown.map(cb => `<div style="font-size:0.75rem;color:${cb.met ? 'var(--primary)' : 'var(--warning)'}">${cb.met ? '✓' : '•'} ${escapeHTML(cb.criterion)} — <em>${escapeHTML(cb.comment)}</em></div>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
       <form id="eval-quiz-form" style="display:flex;flex-direction:column;gap:1rem">
-        ${selectedEval.preguntas.map((q, idx) => `
+        ${questions.map((q, idx) => `
           <div style="padding:1rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page)">
-            <div style="font-weight:800;margin-bottom:0.65rem">${idx + 1}. ${escapeHTML(q.texto)}</div>
-            <div style="display:flex;flex-direction:column;gap:0.45rem">
-              ${q.opciones.map(op => `
-                <label style="display:flex;align-items:center;gap:0.6rem;padding:0.55rem 0.75rem;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface);cursor:pointer">
-                  <input type="radio" name="q_${escapeHTML(q.id)}" value="${escapeHTML(op.id)}" required>
-                  <span>${escapeHTML(op.texto)}</span>
-                </label>
-              `).join('')}
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem">
+              <span class="badge-pill ${q.tipo === 'abierta_llm' ? 'badge-warn' : 'badge-info'}">${q.tipo === 'abierta_llm' ? 'Caso Abierto — Calificado por IA' : 'Opción Múltiple'}</span>
+              ${q.bloom ? `<span class="badge-pill badge-ok">Bloom: ${escapeHTML(q.bloom)}</span>` : ''}
             </div>
+            ${q.contextScenario ? `<div style="padding:0.55rem 0.75rem;border-left:3px solid var(--primary);background:var(--bg-surface);border-radius:6px;font-size:0.8rem;color:var(--text-secondary);margin-bottom:0.55rem"><strong>Caso Situacional:</strong> ${escapeHTML(q.contextScenario)}</div>` : ''}
+            <div style="font-weight:800;margin-bottom:0.65rem">${idx + 1}. ${escapeHTML(q.texto)}</div>
+            ${q.tipo === 'abierta_llm' ? `
+              <textarea class="form-control" name="open_${escapeHTML(q.id)}" id="open_${escapeHTML(q.id)}" rows="4" required placeholder="Redacta tu análisis técnico, controles jerárquicos y sustento normativo..."></textarea>
+              ${Array.isArray(q.rubrica) && q.rubrica.length > 0 ? `
+                <div style="font-size:0.74rem;color:var(--text-muted);margin-top:0.45rem">
+                  <strong>Rúbrica LLM evaluada:</strong> ${q.rubrica.map(r => escapeHTML(r)).join(' • ')}
+                </div>
+              ` : ''}
+            ` : `
+              <div style="display:flex;flex-direction:column;gap:0.45rem">
+                ${(q.opciones || []).map(op => `
+                  <label style="display:flex;align-items:center;gap:0.6rem;padding:0.55rem 0.75rem;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface);cursor:pointer">
+                    <input type="radio" name="q_${escapeHTML(q.id)}" value="${escapeHTML(op.id)}" required>
+                    <span>${escapeHTML(op.texto)}</span>
+                  </label>
+                `).join('')}
+              </div>
+            `}
           </div>
         `).join('')}
-        <button type="submit" class="btn btn-primary" ${noAttemptsLeft ? 'disabled' : ''}>
-          <i class="ti ti-send"></i> ${noAttemptsLeft ? 'Intentos máximos alcanzados' : 'Enviar Evaluación y Calificar'}
+        <button type="submit" id="btn-eval-submit" class="btn btn-primary" ${noAttemptsLeft ? 'disabled' : ''}>
+          <i class="ti ti-send"></i> ${noAttemptsLeft ? 'Intentos máximos alcanzados' : 'Enviar Evaluación y Calificar con IA'}
         </button>
       </form>
     `;
+
+    let remainingSec = durMin * 60;
+    let tabSwitches = 0;
+    const timerEl = document.getElementById('eval-timer-badge');
+    const proctorEl = document.getElementById('eval-proctor-badge');
+    if (!noAttemptsLeft) {
+      activeExamTimer = setInterval(() => {
+        remainingSec = Math.max(0, remainingSec - 1);
+        const mm = String(Math.floor(remainingSec / 60)).padStart(2, '0');
+        const ss = String(remainingSec % 60).padStart(2, '0');
+        if (timerEl) timerEl.innerHTML = `<i class="ti ti-clock"></i> ${mm}:${ss}`;
+        if (remainingSec === 0) clearExamWatchers();
+      }, 1000);
+      activeProctorHandler = () => {
+        if (document.hidden) {
+          tabSwitches += 1;
+          if (proctorEl) proctorEl.textContent = `Cambios pestaña: ${tabSwitches}`;
+        }
+      };
+      document.addEventListener('visibilitychange', activeProctorHandler);
+    }
 
     panel.querySelectorAll('[data-switch-ev]').forEach(b => {
       b.onclick = () => { appState.activeEvalId = b.getAttribute('data-switch-ev'); renderClassroomProView(root); };
     });
     document.getElementById('eval-quiz-form').onsubmit = async (e) => {
       e.preventDefault();
+      const submitBtn = document.getElementById('btn-eval-submit');
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = `<i class="ti ti-loader"></i> Calificando con Motor IA...`;
       try {
         const answers = {};
-        selectedEval.preguntas.forEach(q => {
-          const checked = panel.querySelector(`input[name="q_${q.id}"]:checked`);
-          if (checked) answers[q.id] = checked.value;
-        });
-        const res = await apiAction('student.submitEval', { courseId: course.id, evalId: selectedEval.id, answers });
+        const openResults = {};
+        for (const q of questions) {
+          if (q.tipo === 'abierta_llm') {
+            const txt = document.getElementById(`open_${q.id}`)?.value || '';
+            answers[q.id] = txt;
+            openResults[q.id] = await gradeOpenAnswerWithLLM({
+              questionText: q.texto,
+              contextScenario: q.contextScenario,
+              rubric: q.rubrica,
+              keywords: q.palabrasClave,
+              studentAnswer: txt,
+              courseTitle: course.titulo
+            });
+          } else {
+            const checked = panel.querySelector(`input[name="q_${q.id}"]:checked`);
+            if (checked) answers[q.id] = checked.value;
+          }
+        }
+        clearExamWatchers();
+        const hadCertBefore = Boolean(certObj);
+        const res = await apiAction('student.submitEval', { courseId: course.id, evalId: selectedEval.id, answers, openResults, tabSwitches });
         showToast(`Obtuviste ${res.score}/20 (${res.passed ? 'APROBADO' : 'NO APROBADO'})`, res.passed ? 'success' : 'error');
-        if (res.certificateCode) {
+        if (res.certificateCode && !hadCertBefore) {
           showToast(`¡Certificado Oficial ${res.certificateCode} emitido!`);
           appState.classroomTab = 'cert';
         }
         renderClassroomProView(root);
-      } catch (_) {}
+      } catch (_) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `<i class="ti ti-send"></i> Enviar Evaluación y Calificar con IA`;
+      }
     };
     return;
   }
