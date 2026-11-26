@@ -1,430 +1,1230 @@
 ﻿{
-    "users":  [
-                  {
-                      "email":  "psico.csar@gmail.com",
-                      "nombre":  "César",
-                      "apellido":  "Nieto Oré",
-                      "rol":  "estudiante",
-                      "avatar":  "CN",
-                      "b2bId":  "compania-volcan"
-                  },
-                  {
-                      "email":  "jose.saucedo@gmail.com",
-                      "nombre":  "Ing. José",
-                      "apellido":  "Saucedo (Admin)",
-                      "rol":  "administrador",
-                      "avatar":  "JS",
-                      "b2bId":  null
-                  },
-                  {
-                      "email":  "maria.lopez@eduforge.com",
-                      "nombre":  "María",
-                      "apellido":  "López",
-                      "rol":  "colaborador",
-                      "avatar":  "ML",
-                      "b2bId":  "compania-volcan"
-                  }
-              ],
-    "students":  {
-                     "psico.csar@gmail.com":  {
-                                                  "lecCompleted":  {
-
-                                                                   },
-                                                  "examAttempts":  0,
-                                                  "bestScore":  null,
-                                                  "passed":  false,
-                                                  "certificateCode":  null
-                                              }
-                 },
-    "course":  {
-                   "id":  "6b1f8a01-8dd5-46f9-ab66-78f7d17a1983",
-                   "slug":  "supervisor-ssomac-seguridad-salud-ocupacional-medio-ambiente-y-calidad",
-                   "titulo":  "Supervisor SSOMAC (Seguridad, Salud Ocupacional, Medio Ambiente y Calidad)",
-                   "descripcion":  "El curso de SSOMAC brinda una formación integral para gestionar de manera eficiente la seguridad, la salud ocupacional, el medio ambiente y la calidad dentro de las organizaciones. Su propósito es desarrollar competencias para identificar peligros, evaluar riesgos, prevenir accidentes laborales, proteger el medio ambiente y asegurar el cumplimiento de la normativa vigente.",
-                   "categoria":  "Seguridad",
-                   "miniatura":  "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format\u0026fit=crop\u0026q=80\u0026w=600",
-                   "profesor":  {
-                                    "nombre":  "Ing. José",
-                                    "apellido":  "Saucedo Vergara",
-                                    "avatar":  "JS",
-                                    "telefono":  "923944313"
-                                },
-                   "whatsappGroup":  "https://rebrand.ly/ssomacipg",
-                   "brochure":  "https://rebrand.ly/ipgssomacjl-01",
-                   "modulos":  [
-                                   {
-                                       "id":  "mod-1",
-                                       "titulo":  "SEMANA 01: Fundamentos y Gestión de Seguridad",
-                                       "orden":  0,
-                                       "lecciones":  [
-                                                         {
-                                                             "id":  "lec-1-1",
-                                                             "titulo":  "LECCIÓN 01: Fundamentos de SSOMAC",
-                                                             "contenido":  "En esta lección aprenderás los conceptos clave que componen el marco de SSOMAC. Revisaremos los pilares de la Seguridad, Salud Ocupacional, Medio Ambiente y la Calidad en el ámbito empresarial e industrial.",
-                                                             "orden":  0,
-                                                             "video_url":  "https://www.youtube.com/embed/uPCbjEoV2Jc",
-                                                             "recursos":  [
-                                                                              {
-                                                                                  "id":  "rec-1",
-                                                                                  "nombre":  "Manual de Fundamentos SSOMAC.pdf",
-                                                                                  "url":  "https://drive.google.com/drive/folders/1rN8tvdOvNz1ifzLofTyZSuMCH_XwMQTU",
-                                                                                  "tipo":  "pdf"
-                                                                              }
-                                                                          ]
-                                                         },
-                                                         {
-                                                             "id":  "lec-1-2",
-                                                             "titulo":  "LECCIÓN 02: Seguridad en el Trabajo – IPERC",
-                                                             "contenido":  "La identificación de Peligros, Evaluación de Riesgos y Medidas de Control (IPERC) es el núcleo de la prevención de accidentes. Veremos cómo llenar una matriz IPERC de forma práctica.",
-                                                             "orden":  1,
-                                                             "video_url":  "https://www.youtube.com/embed/6AvmEgB8QDA",
-                                                             "recursos":  [
-                                                                              {
-                                                                                  "id":  "rec-2",
-                                                                                  "nombre":  "Plantilla Matriz IPERC.xlsx",
-                                                                                  "url":  "https://drive.google.com/drive/folders/1DkVY3lXUbfuDIXGeq6PNTCcB1UYAR-uA",
-                                                                                  "tipo":  "excel"
-                                                                              }
-                                                                          ]
-                                                         }
-                                                     ]
-                                   },
-                                   {
-                                       "id":  "mod-2",
-                                       "titulo":  "SEMANA 02: Salud Ocupacional y Controles",
-                                       "orden":  1,
-                                       "lecciones":  [
-                                                         {
-                                                             "id":  "lec-2-1",
-                                                             "titulo":  "LECCIÓN 03: Salud Ocupacional",
-                                                             "contenido":  "Entenderemos los agentes de riesgo ocupacional (físicos, químicos, biológicos, ergonómicos y psicosociales) y el diseño de programas de vigilancia médica.",
-                                                             "orden":  0,
-                                                             "video_url":  "https://www.youtube.com/embed/Q0K7EgL8rWE",
-                                                             "recursos":  [
-                                                                              {
-                                                                                  "id":  "rec-3",
-                                                                                  "nombre":  "Guía de Vigilancia Médica.pdf",
-                                                                                  "url":  "https://drive.google.com/file/d/1bnpZGTs1DVEEAIu6yFExFf5IKDAkww1L/view",
-                                                                                  "tipo":  "pdf"
-                                                                              }
-                                                                          ]
-                                                         },
-                                                         {
-                                                             "id":  "lec-2-2",
-                                                             "titulo":  "LECCIÓN 04: Controles Operativos y Permisos de Trabajo",
-                                                             "contenido":  "Revisaremos la jerarquía de controles operativos y la gestión de Permisos de Trabajo de Alto Riesgo (PETAR), como trabajos en caliente, espacios confinados y altura.",
-                                                             "orden":  1,
-                                                             "video_url":  "https://www.youtube.com/embed/dPI8tBQJfF4",
-                                                             "recursos":  [
-                                                                              {
-                                                                                  "id":  "rec-4",
-                                                                                  "nombre":  "Formato PETAR Estándar.docx",
-                                                                                  "url":  "https://drive.google.com/drive/folders/1UGgH0UJeXm3MEeQXWNpiV5U6c7jFIeYF",
-                                                                                  "tipo":  "word"
-                                                                              }
-                                                                          ]
-                                                         }
-                                                     ]
-                                   },
-                                   {
-                                       "id":  "mod-3",
-                                       "titulo":  "SEMANA 03: Incidentes y Gestión Ambiental",
-                                       "orden":  2,
-                                       "lecciones":  [
-                                                         {
-                                                             "id":  "lec-3-1",
-                                                             "titulo":  "LECCIÓN 05: Investigación de Incidentes y Accidentes",
-                                                             "contenido":  "Clase interactiva en vivo sobre metodologías de análisis de causa raíz (como los 5 Porqués y el diagrama de Ishikawa) para reportar accidentes de trabajo.",
-                                                             "orden":  0,
-                                                             "video_url":  "",
-                                                             "esEnVivo":  true,
-                                                             "fechaProgramada":  "2026-07-22T19:00:00.000Z",
-                                                             "recursos":  [
-
-                                                                          ]
-                                                         },
-                                                         {
-                                                             "id":  "lec-3-2",
-                                                             "titulo":  "LECCIÓN 06: Gestión Ambiental",
-                                                             "contenido":  "Aprenderás a estructurar un plan de manejo ambiental, la gestión de residuos sólidos bajo la normativa nacional y el control de efluentes y emisiones.",
-                                                             "orden":  1,
-                                                             "video_url":  "",
-                                                             "esEnVivo":  true,
-                                                             "fechaProgramada":  "2026-07-24T19:00:00.000Z",
-                                                             "recursos":  [
-
-                                                                          ]
-                                                         }
-                                                     ]
-                                   },
-                                   {
-                                       "id":  "mod-4",
-                                       "titulo":  "SEMANA 04: Calidad y Sistemas Integrados",
-                                       "orden":  3,
-                                       "lecciones":  [
-                                                         {
-                                                             "id":  "lec-4-1",
-                                                             "titulo":  "LECCIÓN 07: Gestión de la Calidad e Indicadores SSOMAC",
-                                                             "contenido":  "Cómo medir el rendimiento del sistema SSOMAC utilizando indicadores clave (KPI) de accidentabilidad, severidad y cumplimiento de estándares de calidad.",
-                                                             "orden":  0,
-                                                             "video_url":  "",
-                                                             "esEnVivo":  true,
-                                                             "fechaProgramada":  "2026-07-29T19:00:00.000Z",
-                                                             "recursos":  [
-
-                                                                          ]
-                                                         },
-                                                         {
-                                                             "id":  "lec-4-2",
-                                                             "titulo":  "LECCIÓN 08: Sistemas Integrados, Auditorías y Mejora Continua",
-                                                             "contenido":  "Introducción a la integración de normas ISO 9001 (Calidad), ISO 14001 (Medio Ambiente) e ISO 45001 (Seguridad). Estructura de auditorías internas.",
-                                                             "orden":  1,
-                                                             "video_url":  "",
-                                                             "esEnVivo":  true,
-                                                             "fechaProgramada":  "2026-07-31T19:00:00.000Z",
-                                                             "recursos":  [
-
-                                                                          ]
-                                                         }
-                                                     ]
-                                   }
-                               ],
-                   "examen":  {
-                                  "id":  "exam-final",
-                                  "titulo":  "Evaluación Final SSOMAC",
-                                  "puntajeAprobacion":  12,
-                                  "intentosMaximos":  2,
-                                  "preguntas":  [
-                                                    {
-                                                        "id":  "p1",
-                                                        "texto":  "¿Qué significan las siglas IPERC?",
-                                                        "puntos":  5,
-                                                        "opciones":  [
-                                                                         {
-                                                                             "id":  "o1a",
-                                                                             "texto":  "Identificación de Peligros, Evaluación de Riesgos y Medidas de Control"
-                                                                         },
-                                                                         {
-                                                                             "id":  "o1b",
-                                                                             "texto":  "Inducción del Personal, Evaluación de Recursos y Control"
-                                                                         },
-                                                                         {
-                                                                             "id":  "o1c",
-                                                                             "texto":  "Investigación de Peligros, Eliminación de Riesgos y Calidad"
-                                                                         }
-                                                                     ],
-                                                        "correctaId":  "o1a"
-                                                    },
-                                                    {
-                                                        "id":  "p2",
-                                                        "texto":  "En la jerarquía de controles de seguridad, ¿cuál es la medida más efectiva?",
-                                                        "puntos":  5,
-                                                        "opciones":  [
-                                                                         {
-                                                                             "id":  "o2a",
-                                                                             "texto":  "Uso de Equipos de Protección Personal (EPP)"
-                                                                         },
-                                                                         {
-                                                                             "id":  "o2b",
-                                                                             "texto":  "Eliminación del peligro"
-                                                                         },
-                                                                         {
-                                                                             "id":  "o2c",
-                                                                             "texto":  "Controles administrativos y señalización"
-                                                                         }
-                                                                     ],
-                                                        "correctaId":  "o2b"
-                                                    },
-                                                    {
-                                                        "id":  "p3",
-                                                        "texto":  "¿Cuál de las siguientes normas internacionales corresponde a la Gestión de Seguridad y Salud en el Trabajo?",
-                                                        "puntos":  5,
-                                                        "opciones":  [
-                                                                         {
-                                                                             "id":  "o3a",
-                                                                             "texto":  "ISO 9001"
-                                                                         },
-                                                                         {
-                                                                             "id":  "o3b",
-                                                                             "texto":  "ISO 14001"
-                                                                         },
-                                                                         {
-                                                                             "id":  "o3c",
-                                                                             "texto":  "ISO 45001"
-                                                                         }
-                                                                     ],
-                                                        "correctaId":  "o3c"
-                                                    },
-                                                    {
-                                                        "id":  "p4",
-                                                        "texto":  "¿Qué método se utiliza principalmente para analizar la causa raíz de un accidente laboral?",
-                                                        "puntos":  5,
-                                                        "opciones":  [
-                                                                         {
-                                                                             "id":  "o4a",
-                                                                             "texto":  "Los 5 Porqués (Ishikawa)"
-                                                                         },
-                                                                         {
-                                                                             "id":  "o4b",
-                                                                             "texto":  "Matriz FODA"
-                                                                         },
-                                                                         {
-                                                                             "id":  "o4c",
-                                                                             "texto":  "Análisis de Pareto"
-                                                                         }
-                                                                     ],
-                                                        "correctaId":  "o4a"
-                                                    }
-                                                ]
-                              }
-               },
-    "catalog":  [
-                    {
-                        "id":  "c1",
-                        "titulo":  "Supervisor SSOMAC",
-                        "categoria":  "Seguridad",
-                        "precio":  "150.00",
-                        "estado":  "adquirido"
-                    },
-                    {
-                        "id":  "c2",
-                        "titulo":  "Economía Circular",
-                        "categoria":  "Ambiental",
-                        "precio":  "890.90",
-                        "estado":  "disponible"
-                    },
-                    {
-                        "id":  "c3",
-                        "titulo":  "Gestión de Calidad y Seguridad Alimentaria (HACCP, BPM)",
-                        "categoria":  "Calidad",
-                        "precio":  "0.00",
-                        "estado":  "disponible"
-                    },
-                    {
-                        "id":  "c4",
-                        "titulo":  "Derecho Ambiental",
-                        "categoria":  "Ambiental",
-                        "precio":  "899.90",
-                        "estado":  "disponible"
-                    },
-                    {
-                        "id":  "c5",
-                        "titulo":  "Modelamiento Atmosférico",
-                        "categoria":  "Ambiental",
-                        "precio":  "899.90",
-                        "estado":  "disponible"
-                    },
-                    {
-                        "categoria":  "Seguridad",
-                        "titulo":  "NEXXO",
-                        "precio":  "2000.00",
-                        "id":  "course-738616191",
-                        "estado":  "disponible"
-                    }
-                ],
-    "comments":  [
-                     {
-                         "id":  "com-1",
-                         "leccionId":  "lec-1-1",
-                         "usuario":  {
-                                         "nombre":  "César",
-                                         "apellido":  "Nieto Oré",
-                                         "rol":  "ESTUDIANTE",
-                                         "avatar":  "CN"
-                                     },
-                         "contenido":  "Excelente introducción. ¿El manual de fundamentos también cubre normativas internacionales?",
-                         "creado_en":  "2026-07-17T21:00:00.000Z",
-                         "respuestas":  [
-                                            {
-                                                "id":  "com-1r",
-                                                "usuario":  {
-                                                                "nombre":  "Ing. José",
-                                                                "apellido":  "Saucedo",
-                                                                "rol":  "PROFESOR",
-                                                                "avatar":  "JS"
-                                                            },
-                                                "contenido":  "Hola César. Sí, en el capítulo 3 se detallan las normas ISO asociadas.",
-                                                "creado_en":  "2026-07-18T01:00:00.000Z"
-                                            }
-                                        ]
-                     }
-                 ],
-    "certificates":  {
-
-                     },
-    "b2b":  {
-                "compania-volcan":  {
-                                        "nombre":  "Compañía Minera Volcan",
-                                        "plan":  "Enterprise Premium",
-                                        "themeColor":  "#0ea5e9",
-                                        "habilitarPrecios":  true,
-                                        "habilitarExamenes":  true
-                                    },
-                "constructora-grana":  {
-                                           "nombre":  "Graña y Montero (AESA)",
-                                           "plan":  "Basic Plan",
-                                           "themeColor":  "#f59e0b",
-                                           "habilitarPrecios":  false,
-                                           "habilitarExamenes":  true
-                                       }
+  "users": [
+    {
+      "id": "u-master",
+      "email": "cesar.nieto.ore@gmail.com",
+      "password": "master2026",
+      "nombre": "César Antonio",
+      "apellido": "Nieto Oré",
+      "dni": "48001778",
+      "celular": "+51 960 713 357",
+      "cargo": "Administrador Master SaaS",
+      "bio": "Arquitecto y Director General de la plataforma global EduForge Enterprise.",
+      "rol": "master",
+      "avatar": "CN",
+      "b2bId": null,
+      "area": "Dirección Global",
+      "activo": true,
+      "creadoEn": "2026-01-01"
+    },
+    {
+      "id": "u-emp-volcan",
+      "email": "empresa@volcan.pe",
+      "password": "demo123",
+      "nombre": "Carlos Alberto",
+      "apellido": "Mendoza Ríos",
+      "dni": "41258963",
+      "celular": "+51 987 654 321",
+      "cargo": "Jefe Corporativo de Capacitación SSOMAC",
+      "bio": "Responsable del plan anual de seguridad y salud ocupacional en unidades mineras.",
+      "rol": "empresa",
+      "avatar": "CM",
+      "b2bId": "volcan",
+      "area": "RR.HH. & SSOMAC",
+      "activo": true,
+      "creadoEn": "2026-01-15"
+    },
+    {
+      "id": "u-emp-ipg",
+      "email": "empresa@ipgingenieros.pe",
+      "password": "demo123",
+      "nombre": "Maleny M.",
+      "apellido": "Uscamayta Crisostomo",
+      "dni": "43981204",
+      "celular": "+51 901 931 739",
+      "cargo": "Directora Académica Institucional",
+      "bio": "Gestión de programas de especialización en ingeniería, calidad y medio ambiente.",
+      "rol": "empresa",
+      "avatar": "MU",
+      "b2bId": "ipg",
+      "area": "Dirección Académica",
+      "activo": true,
+      "creadoEn": "2026-03-01"
+    },
+    {
+      "id": "u-emp-aesa",
+      "email": "empresa@aesa.pe",
+      "password": "demo123",
+      "nombre": "Roberto",
+      "apellido": "Salazar Vargas",
+      "dni": "40559122",
+      "celular": "+51 955 112 233",
+      "cargo": "Superintendente de Seguridad",
+      "bio": "Coordinador de formación técnica subterránea y superficie.",
+      "rol": "empresa",
+      "avatar": "RS",
+      "b2bId": "aesa",
+      "area": "Seguridad Operativa",
+      "activo": true,
+      "creadoEn": "2026-06-01"
+    },
+    {
+      "id": "u-col-volcan",
+      "email": "instructor@volcan.pe",
+      "password": "demo123",
+      "nombre": "Ing. José",
+      "apellido": "Saucedo Vergara",
+      "dni": "40112233",
+      "celular": "+51 923 944 313",
+      "cargo": "Docente Especialista SSOMAC / Content Loader",
+      "bio": "Especialista Trinorma ISO 9001, 14001 y 45001 con 15 años en minería e industria.",
+      "rol": "colaborador",
+      "avatar": "JS",
+      "b2bId": "volcan",
+      "area": "Academia Técnica",
+      "activo": true,
+      "creadoEn": "2026-02-10"
+    },
+    {
+      "id": "u-est-demo",
+      "email": "estudiante@demo.pe",
+      "password": "demo123",
+      "nombre": "Andrea Lucía",
+      "apellido": "Valdivia Soto",
+      "dni": "72458910",
+      "celular": "+51 991 234 567",
+      "cargo": "Ingeniera Industrial y de Calidad",
+      "bio": "Profesional enfocada en mejora continua Lean Six Sigma y sistemas integrados.",
+      "rol": "estudiante",
+      "avatar": "AV",
+      "b2bId": null,
+      "area": "Cliente Independiente",
+      "activo": true,
+      "creadoEn": "2026-07-10"
+    },
+    {
+      "id": "u-est-volcan-1",
+      "email": "cliente@volcan.pe",
+      "password": "demo123",
+      "nombre": "Luis Fernando",
+      "apellido": "Quispe Huamán",
+      "dni": "46882190",
+      "celular": "+51 944 887 766",
+      "cargo": "Supervisor de Operaciones Mina",
+      "bio": "Supervisor operativo adscrito al programa corporativo de seguridad minera.",
+      "rol": "estudiante",
+      "avatar": "LQ",
+      "b2bId": "volcan",
+      "area": "Unidad Chungar",
+      "activo": true,
+      "creadoEn": "2026-07-12"
+    },
+    {
+      "id": "u-est-volcan-2",
+      "email": "analista@volcan.pe",
+      "password": "demo123",
+      "nombre": "Fiorella",
+      "apellido": "Paredes Luna",
+      "dni": "70881234",
+      "celular": "+51 933 221 100",
+      "cargo": "Analista de Gestión Ambiental",
+      "bio": "Especialista en monitoreo de efluentes, emisiones y economía circular.",
+      "rol": "estudiante",
+      "avatar": "FP",
+      "b2bId": "volcan",
+      "area": "Unidad Yauli",
+      "activo": true,
+      "creadoEn": "2026-07-15"
+    },
+    {
+      "id": "u-est-ipg-1",
+      "email": "alumno@ipgingenieros.pe",
+      "password": "demo123",
+      "nombre": "Marco Antonio",
+      "apellido": "Rojas Espinoza",
+      "dni": "47991023",
+      "celular": "+51 912 345 678",
+      "cargo": "Jefe de Aseguramiento de la Calidad",
+      "bio": "Participante de los diplomados con acreditación CIP.",
+      "rol": "estudiante",
+      "avatar": "MR",
+      "b2bId": "ipg",
+      "area": "Planta Agroindustrial",
+      "activo": true,
+      "creadoEn": "2026-08-01"
+    },
+    {
+      "id": "u-est-aesa-1",
+      "email": "residente@aesa.pe",
+      "password": "demo123",
+      "nombre": "Jorge",
+      "apellido": "Chávez Ríos",
+      "dni": "45123987",
+      "celular": "+51 922 334 455",
+      "cargo": "Ingeniero Residente de Obra",
+      "bio": "Líder de frente operativo en proyectos de infraestructura subterránea.",
+      "rol": "estudiante",
+      "avatar": "JC",
+      "b2bId": "aesa",
+      "area": "Proyecto San Rafael",
+      "activo": true,
+      "creadoEn": "2026-08-05"
+    },
+    {
+      "id": "u-est-aesa-2",
+      "email": "prevencionista@aesa.pe",
+      "password": "demo123",
+      "nombre": "Diana",
+      "apellido": "Torres Medina",
+      "dni": "71554321",
+      "celular": "+51 911 223 344",
+      "cargo": "Prevencionista de Riesgos PDR",
+      "bio": "Supervisión de trabajos de alto riesgo PETAR.",
+      "rol": "estudiante",
+      "avatar": "DT",
+      "b2bId": "aesa",
+      "area": "Proyecto Toromocho",
+      "activo": true,
+      "creadoEn": "2026-08-06"
+    }
+  ],
+  "plans": [
+    {
+      "id": "starter",
+      "nombre": "Starter B2B",
+      "precioMensual": 590,
+      "maxClientsDefault": 15,
+      "maxStaffDefault": 2,
+      "maxCoursesDefault": 3,
+      "commissionPct": 0,
+      "descripcion": "Ideal para contratistas y pymes que inician la digitalización de sus capacitaciones."
+    },
+    {
+      "id": "business",
+      "nombre": "Business Academy",
+      "precioMensual": 1290,
+      "maxClientsDefault": 200,
+      "maxStaffDefault": 8,
+      "maxCoursesDefault": 30,
+      "commissionPct": 8,
+      "descripcion": "Diseñado para institutos, centros de formación y medianas empresas con venta B2C + convenios."
+    },
+    {
+      "id": "enterprise",
+      "nombre": "Enterprise White-Label",
+      "precioMensual": 2490,
+      "maxClientsDefault": 500,
+      "maxStaffDefault": 25,
+      "maxCoursesDefault": 100,
+      "commissionPct": 0,
+      "descripcion": "Solución corporativa total con marca propia, cursos internos In-House, auditoría SUNAFIL/ISO y sello CIP."
+    }
+  ],
+  "b2b": {
+    "volcan": {
+      "id": "volcan",
+      "nombre": "Compañía Minera Volcan S.A.A.",
+      "ruc": "20383045267",
+      "siglas": "VOLCAN",
+      "plan": "Enterprise White-Label",
+      "mrr": 2490,
+      "commissionPct": 0,
+      "status": "activa",
+      "licenseStart": "2026-01-01",
+      "licenseEnd": "2027-01-01",
+      "maxClients": 50,
+      "maxStaff": 10,
+      "maxCourses": 20,
+      "themeColor": "#047857",
+      "secondaryColor": "#10b981",
+      "acreditacion": "Convenio CIP & Cumplimiento Ley 29783",
+      "contactoEmail": "empresa@volcan.pe",
+      "habilitarPrecios": false,
+      "habilitarExamenes": true,
+      "habilitarCertificadosCIP": true,
+      "habilitarBovedaExterna": true,
+      "habilitarCursosPropios": true,
+      "habilitarWhiteLabel": true,
+      "allowedCourses": ["c-ssomac", "c-lean", "c-iso", "c-economia", "c-iperc"]
+    },
+    "ipg": {
+      "id": "ipg",
+      "nombre": "Instituto Peruano de Gestión (IPG Ingenieros)",
+      "ruc": "20608912345",
+      "siglas": "iPG",
+      "plan": "Business Academy",
+      "mrr": 1290,
+      "commissionPct": 8,
+      "status": "activa",
+      "licenseStart": "2026-03-01",
+      "licenseEnd": "2027-03-01",
+      "maxClients": 200,
+      "maxStaff": 8,
+      "maxCourses": 30,
+      "themeColor": "#065f46",
+      "secondaryColor": "#65a30d",
+      "acreditacion": "Colegio de Ingenieros del Perú - CD Pasco",
+      "contactoEmail": "empresa@ipgingenieros.pe",
+      "habilitarPrecios": true,
+      "habilitarExamenes": true,
+      "habilitarCertificadosCIP": true,
+      "habilitarBovedaExterna": true,
+      "habilitarCursosPropios": true,
+      "habilitarWhiteLabel": true,
+      "allowedCourses": ["c-ssomac", "c-lean", "c-iso", "c-haccp", "c-economia"]
+    },
+    "aesa": {
+      "id": "aesa",
+      "nombre": "AESA Infraestructura y Minería",
+      "ruc": "20100128218",
+      "siglas": "AESA",
+      "plan": "Starter B2B",
+      "mrr": 590,
+      "commissionPct": 0,
+      "status": "por_vencer",
+      "licenseStart": "2026-06-01",
+      "licenseEnd": "2026-12-15",
+      "maxClients": 2,
+      "maxStaff": 2,
+      "maxCourses": 3,
+      "themeColor": "#0369a1",
+      "secondaryColor": "#f59e0b",
+      "acreditacion": "Certificación Interna de Seguridad Operativa",
+      "contactoEmail": "empresa@aesa.pe",
+      "habilitarPrecios": false,
+      "habilitarExamenes": true,
+      "habilitarCertificadosCIP": false,
+      "habilitarBovedaExterna": true,
+      "habilitarCursosPropios": false,
+      "habilitarWhiteLabel": false,
+      "allowedCourses": ["c-ssomac", "c-iso"]
+    }
+  },
+  "courses": [
+    {
+      "id": "c-ssomac",
+      "codigo": "SSO",
+      "slug": "supervisor-ssomac-seguridad-salud-ocupacional-medio-ambiente-y-calidad",
+      "titulo": "Supervisor SSOMAC (Seguridad, Salud Ocupacional, Medio Ambiente y Calidad)",
+      "descripcion": "El programa de especialización en Supervisor SSOMAC brinda una formación integral para gestionar de manera eficiente la seguridad, la salud ocupacional, el medio ambiente y la calidad dentro de las organizaciones industriales, mineras y de construcción. Desarrolla competencias prácticas para elaborar matrices IPERC, liderar permisos PETAR, investigar accidentes y auditar sistemas integrados ISO.",
+      "categoria": "Seguridad",
+      "nivel": "Especialización",
+      "modalidad": "En Vivo",
+      "horas": 150,
+      "precio": 189.99,
+      "fechaInicio": "2026-10-14",
+      "fechaFin": "2026-11-28",
+      "convocatoria": "abierta",
+      "acreditacionCIP": true,
+      "ownerB2B": null,
+      "miniatura": "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&q=80&w=900",
+      "profesor": {
+        "nombre": "Ing. José",
+        "apellido": "Saucedo Vergara",
+        "avatar": "JS",
+        "telefono": "+51 923 944 313",
+        "especialidad": "Auditor Líder Trinorma ISO 9001/14001/45001"
+      },
+      "whatsappGroup": "https://rebrand.ly/ssomacipg",
+      "asesorUrl": "https://wa.me/51901931739",
+      "brochure": "https://rebrand.ly/ipgssomacjl-01",
+      "modulos": [
+        {
+          "id": "mod-1",
+          "titulo": "SEMANA 01: Fundamentos y Gestión de Seguridad",
+          "orden": 0,
+          "lecciones": [
+            {
+              "id": "lec-1-1",
+              "titulo": "LECCIÓN 01: Fundamentos de SSOMAC y Ley 29783",
+              "contenido": "Revisaremos la arquitectura normativa de la Ley N° 29783, su reglamento DS 005-2012-TR y DS 024-2016-EM, así como las responsabilidades legales del Supervisor SSOMAC frente a fiscalizaciones de SUNAFIL y OSINERGMIN.",
+              "video_url": "https://www.youtube.com/embed/uPCbjEoV2Jc",
+              "esEnVivo": false,
+              "duracion": "1h 45m",
+              "recursos": [
+                { "id": "rec-1", "nombre": "Manual de Fundamentos SSOMAC y Ley 29783.pdf", "url": "https://drive.google.com/drive/folders/1rN8tvdOvNz1ifzLofTyZSuMCH_XwMQTU", "tipo": "pdf" }
+              ]
             },
-    "coupons":  [
-                    {
-                        "code":  "IPG50",
-                        "type":  "percent",
-                        "value":  50
-                    },
-                    {
-                        "code":  "IPGFREE",
-                        "type":  "percent",
-                        "value":  100
-                    },
-                    {
-                        "code":  "DESCUENTO10",
-                        "type":  "percent",
-                        "value":  10
-                    }
+            {
+              "id": "lec-1-2",
+              "titulo": "LECCIÓN 02: Seguridad en el Trabajo – Matriz IPERC",
+              "contenido": "Metodología práctica para la Identificación de Peligros, Evaluación de Riesgos y Medidas de Control (IPERC Línea Base e IPERC Continuo) aplicando la jerarquía de controles operativos.",
+              "video_url": "https://www.youtube.com/embed/6AvmEgB8QDA",
+              "esEnVivo": false,
+              "duracion": "2h 10m",
+              "recursos": [
+                { "id": "rec-2", "nombre": "Plantilla Matriz IPERC Homologada.xlsx", "url": "https://drive.google.com/drive/folders/1DkVY3lXUbfuDIXGeq6PNTCcB1UYAR-uA", "tipo": "excel" }
+              ]
+            }
+          ],
+          "evaluacion": {
+            "id": "eval-s1",
+            "titulo": "Evaluación 01 — Fundamentos e IPERC",
+            "apertura": "14/10, 09:00 a.m.",
+            "cierre": "30/12, 11:59 p.m.",
+            "intentosMaximos": 2,
+            "puntajeAprobacion": 12,
+            "preguntas": [
+              {
+                "id": "q1",
+                "texto": "¿Qué significan las siglas IPERC en la gestión de seguridad?",
+                "opciones": [
+                  { "id": "a", "texto": "Identificación de Peligros, Evaluación de Riesgos y Medidas de Control" },
+                  { "id": "b", "texto": "Inducción del Personal, Evaluación de Recursos y Calidad" },
+                  { "id": "c", "texto": "Inspección Preventiva de Equipos y Registro de Campo" }
                 ],
-    "externalCertificates":  {
-                                 "psico.csar@gmail.com":  [
-                                                              {
-                                                                  "id":  "ext-cert-1",
-                                                                  "titulo":  "Auditor Interno Trinorma (ISO 9001, 14001, 45001)",
-                                                                  "institucion":  "SGS del Perú",
-                                                                  "fecha":  "2025-11-20",
-                                                                  "archivo":  "sgs_trinorma.pdf",
-                                                                  "hash":  "SHA-256: 4f8b9a2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a"
-                                                              }
-                                                          ]
-                             },
-    "settings":  {
-                     "currency":  "PEN",
-                     "enableTax":  true,
-                     "taxRate":  18,
-                     "globalDiscount":  0
-                 },
-    "quotes":  [
-                   {
-                       "id":  "quote-1",
-                       "empresa":  "Minera Volcan S.A.A.",
-                       "curso":  "Supervisor SSOMAC",
-                       "licencias":  50,
-                       "precioUnitario":  120.00,
-                       "total":  6000.00,
-                       "estado":  "pendiente",
-                       "fecha":  "19 de Julio de 2026",
-                       "contacto":  "ing.carlos@volcan.com"
-                   },
-                   {
-                       "id":  "quote-2",
-                       "empresa":  "AESA Infraestructura",
-                       "curso":  "Economía Circular",
-                       "licencias":  20,
-                       "precioUnitario":  700.00,
-                       "total":  14000.00,
-                       "estado":  "aprobada",
-                       "fecha":  "18 de Julio de 2026",
-                       "contacto":  "logistica@aesa.com.pe"
-                   }
-               ]
+                "correctaId": "a"
+              },
+              {
+                "id": "q2",
+                "texto": "En la jerarquía de controles operativos, ¿cuál es la barrera más efectiva?",
+                "opciones": [
+                  { "id": "a", "texto": "Entrega de Equipos de Protección Personal (EPP)" },
+                  { "id": "b", "texto": "Eliminación física del peligro en la fuente" },
+                  { "id": "c", "texto": "Señalización y procedimientos administrativos" }
+                ],
+                "correctaId": "b"
+              }
+            ]
+          }
+        },
+        {
+          "id": "mod-2",
+          "titulo": "SEMANA 02: Salud Ocupacional y Controles PETAR",
+          "orden": 1,
+          "lecciones": [
+            {
+              "id": "lec-2-1",
+              "titulo": "LECCIÓN 03: Higiene y Salud Ocupacional",
+              "contenido": "Monitoreo de agentes físicos, químicos, biológicos, disergonómicos y psicosociales, vigilancia médica ocupacional y protocolos EMO.",
+              "video_url": "https://www.youtube.com/embed/Q0K7EgL8rWE",
+              "esEnVivo": false,
+              "duracion": "1h 55m",
+              "recursos": [
+                { "id": "rec-3", "nombre": "Guía Técnica de Vigilancia Médica Ocupacional.pdf", "url": "https://drive.google.com/file/d/1bnpZGTs1DVEEAIu6yFExFf5IKDAkww1L/view", "tipo": "pdf" }
+              ]
+            },
+            {
+              "id": "lec-2-2",
+              "titulo": "LECCIÓN 04: Controles Operativos y Permisos PETAR",
+              "contenido": "Gestión de Permisos Escritos para Trabajos de Alto Riesgo (PETAR): trabajos en altura, caliente, izajes críticos, bloqueo LOTO y espacios confinados.",
+              "video_url": "https://www.youtube.com/embed/dPI8tBQJfF4",
+              "esEnVivo": false,
+              "duracion": "2h 05m",
+              "recursos": [
+                { "id": "rec-4", "nombre": "Formatos PETAR Alto Riesgo Editables.docx", "url": "https://drive.google.com/drive/folders/1UGgH0UJeXm3MEeQXWNpiV5U6c7jFIeYF", "tipo": "word" }
+              ]
+            }
+          ],
+          "evaluacion": {
+            "id": "eval-s2",
+            "titulo": "Evaluación 02 — Salud Ocupacional y PETAR",
+            "apertura": "21/10, 09:00 a.m.",
+            "cierre": "30/12, 11:59 p.m.",
+            "intentosMaximos": 2,
+            "puntajeAprobacion": 12,
+            "preguntas": [
+              {
+                "id": "q1",
+                "texto": "¿Qué documento autoriza la ejecución de un trabajo en espacio confinado o altura?",
+                "opciones": [
+                  { "id": "a", "texto": "Permiso Escrito para Trabajos de Alto Riesgo (PETAR)" },
+                  { "id": "b", "texto": "Acta de Comité Paritario mensual" },
+                  { "id": "c", "texto": "Guía de remisión de almacén" }
+                ],
+                "correctaId": "a"
+              },
+              {
+                "id": "q2",
+                "texto": "¿A partir de qué altura estándar se considera trabajo en altura en industria y minería peruana?",
+                "opciones": [
+                  { "id": "a", "texto": "1.20 metros" },
+                  { "id": "b", "texto": "1.80 metros" },
+                  { "id": "c", "texto": "3.00 metros" }
+                ],
+                "correctaId": "b"
+              }
+            ]
+          }
+        },
+        {
+          "id": "mod-3",
+          "titulo": "SEMANA 03: Investigación de Incidentes y Gestión Ambiental",
+          "orden": 2,
+          "lecciones": [
+            {
+              "id": "lec-3-1",
+              "titulo": "LECCIÓN 05: Investigación de Incidentes y Accidentes (ICAM / 5 Porqués)",
+              "contenido": "Aplicación práctica de metodologías de análisis de causa raíz (ICAM, Árbol de Causas, Ishikawa y 5 Porqués) y reporte oficial de incidentes peligrosos.",
+              "video_url": "https://www.youtube.com/embed/uPCbjEoV2Jc",
+              "esEnVivo": false,
+              "duracion": "2h 00m",
+              "recursos": [
+                { "id": "rec-5", "nombre": "Informe Modelo Investigación ICAM.pdf", "url": "https://drive.google.com/drive/folders/1rN8tvdOvNz1ifzLofTyZSuMCH_XwMQTU", "tipo": "pdf" }
+              ]
+            },
+            {
+              "id": "lec-3-2",
+              "titulo": "LECCIÓN 06: Gestión Ambiental e Instrumentos IGA",
+              "contenido": "Plan de Manejo Ambiental, segregación y valorización de residuos sólidos (D.L. 1278), control de derrames y fiscalización OEFA.",
+              "video_url": "",
+              "esEnVivo": true,
+              "zoomUrl": "https://us06web.zoom.us/j/82583020659",
+              "fechaProgramada": "2026-12-02T19:00:00.000Z",
+              "duracion": "2h 00m (Zoom)",
+              "recursos": []
+            }
+          ],
+          "evaluacion": {
+            "id": "eval-s3",
+            "titulo": "Evaluación 03 — Incidentes y Medio Ambiente",
+            "apertura": "01/11, 09:00 a.m.",
+            "cierre": "30/12, 11:59 p.m.",
+            "intentosMaximos": 2,
+            "puntajeAprobacion": 12,
+            "preguntas": [
+              {
+                "id": "q1",
+                "texto": "¿Qué metodología permite identificar factores organizacionales, de tarea y defensas ausentes en un accidente?",
+                "opciones": [
+                  { "id": "a", "texto": "Metodología ICAM / Los 5 Porqués" },
+                  { "id": "b", "texto": "Diagrama de Gantt comercial" },
+                  { "id": "c", "texto": "Balance contable trimestral" }
+                ],
+                "correctaId": "a"
+              },
+              {
+                "id": "q2",
+                "texto": "Según la NTP 900.058 en Perú, ¿de qué color es el contenedor para residuos peligrosos?",
+                "opciones": [
+                  { "id": "a", "texto": "Verde" },
+                  { "id": "b", "texto": "Rojo" },
+                  { "id": "c", "texto": "Blanco" }
+                ],
+                "correctaId": "b"
+              }
+            ]
+          }
+        },
+        {
+          "id": "mod-4",
+          "titulo": "SEMANA 04: Calidad, KPIs y Auditoría Trinorma ISO",
+          "orden": 3,
+          "lecciones": [
+            {
+              "id": "lec-4-1",
+              "titulo": "LECCIÓN 07: Gestión de la Calidad e Indicadores KPI SSOMAC",
+              "contenido": "Construcción de tableros de indicadores de Frecuencia (IF), Severidad (IS), Accidentabilidad (IA) y costos de no calidad.",
+              "video_url": "",
+              "esEnVivo": true,
+              "zoomUrl": "https://us06web.zoom.us/j/82583020659",
+              "fechaProgramada": "2026-12-09T19:00:00.000Z",
+              "duracion": "2h 00m (Zoom)",
+              "recursos": []
+            },
+            {
+              "id": "lec-4-2",
+              "titulo": "LECCIÓN 08: Sistemas Integrados ISO 9001, 14001, 45001 y Auditoría",
+              "contenido": "Estructura de Alto Nivel (Anexo SL), planificación de auditorías internas ISO 19011 y redacción de hallazgos y acciones correctivas SAC.",
+              "video_url": "",
+              "esEnVivo": true,
+              "zoomUrl": "https://us06web.zoom.us/j/82583020659",
+              "fechaProgramada": "2026-12-12T19:00:00.000Z",
+              "duracion": "2h 15m (Zoom)",
+              "recursos": []
+            }
+          ],
+          "evaluacion": {
+            "id": "eval-s4",
+            "titulo": "Evaluación 04 — Examen Integrador Trinorma ISO",
+            "apertura": "10/11, 09:00 a.m.",
+            "cierre": "30/12, 11:59 p.m.",
+            "intentosMaximos": 2,
+            "puntajeAprobacion": 12,
+            "preguntas": [
+              {
+                "id": "q1",
+                "texto": "¿Cuál es la norma internacional certificable para Sistemas de Gestión de Seguridad y Salud en el Trabajo?",
+                "opciones": [
+                  { "id": "a", "texto": "ISO 9001:2015" },
+                  { "id": "b", "texto": "ISO 14001:2015" },
+                  { "id": "c", "texto": "ISO 45001:2018" }
+                ],
+                "correctaId": "c"
+              },
+              {
+                "id": "q2",
+                "texto": "¿Qué norma provee las directrices para la auditoría de sistemas de gestión?",
+                "opciones": [
+                  { "id": "a", "texto": "ISO 19011" },
+                  { "id": "b", "texto": "ISO 27001" },
+                  { "id": "c", "texto": "ISO 50001" }
+                ],
+                "correctaId": "a"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "c-lean",
+      "codigo": "LSS",
+      "slug": "lean-six-sigma-green-belt",
+      "titulo": "Lean Six Sigma – Green Belt para Excelencia Operacional",
+      "descripcion": "Domina la metodología DMAIC (Definir, Medir, Analizar, Mejorar y Controlar) y las herramientas estadísticas para reducir variabilidad, eliminar desperdicios operativos y liderar proyectos de alto retorno financiero.",
+      "categoria": "Calidad",
+      "nivel": "Intermedio",
+      "modalidad": "Asíncrono",
+      "horas": 120,
+      "precio": 349.00,
+      "fechaInicio": "2026-11-01",
+      "fechaFin": "2026-12-20",
+      "convocatoria": "abierta",
+      "acreditacionCIP": true,
+      "ownerB2B": null,
+      "miniatura": "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&q=80&w=900",
+      "profesor": {
+        "nombre": "Ing. José",
+        "apellido": "Saucedo Vergara",
+        "avatar": "JS",
+        "telefono": "+51 923 944 313",
+        "especialidad": "Master Black Belt Lean Six Sigma"
+      },
+      "whatsappGroup": "https://rebrand.ly/ssomacipg",
+      "asesorUrl": "https://wa.me/51901931739",
+      "brochure": "https://rebrand.ly/ipgssomacjl-01",
+      "modulos": [
+        {
+          "id": "lss-m1",
+          "titulo": "SEMANA 01: Fase Definir y Medir (Project Charter & VOC)",
+          "orden": 0,
+          "lecciones": [
+            {
+              "id": "lss-1-1",
+              "titulo": "LECCIÓN 01: Fundamentos Lean + Six Sigma y SIPOC",
+              "contenido": "Integración de velocidad Lean (reducción de 8 desperdicios) con precisión Six Sigma (3.4 DPMO) y estructuración de un Project Charter rentable.",
+              "video_url": "https://www.youtube.com/embed/uPCbjEoV2Jc",
+              "esEnVivo": false,
+              "duracion": "1h 40m",
+              "recursos": [
+                { "id": "rec-l1", "nombre": "Plantilla Project Charter & SIPOC.xlsx", "url": "#", "tipo": "excel" }
+              ]
+            },
+            {
+              "id": "lss-1-2",
+              "titulo": "LECCIÓN 02: Capacidad de Proceso (Cp, Cpk) y Gage R&R",
+              "contenido": "Validación del sistema de medición MSA y análisis estadístico de capacidad en procesos industriales.",
+              "video_url": "https://www.youtube.com/embed/6AvmEgB8QDA",
+              "esEnVivo": false,
+              "duracion": "2h 00m",
+              "recursos": []
+            }
+          ],
+          "evaluacion": {
+            "id": "eval-lss-1",
+            "titulo": "Evaluación Final — Certificación Green Belt",
+            "apertura": "01/11, 09:00 a.m.",
+            "cierre": "30/12, 11:59 p.m.",
+            "intentosMaximos": 3,
+            "puntajeAprobacion": 14,
+            "preguntas": [
+              {
+                "id": "q1",
+                "texto": "¿Cuáles son las 5 fases de la metodología Six Sigma para mejora de procesos existentes?",
+                "opciones": [
+                  { "id": "a", "texto": "Definir, Medir, Analizar, Mejorar y Controlar (DMAIC)" },
+                  { "id": "b", "texto": "Planificar, Vender, Cobrar y Archivar" },
+                  { "id": "c", "texto": "Clasificar, Ordenar y Limpiar únicamente" }
+                ],
+                "correctaId": "a"
+              },
+              {
+                "id": "q2",
+                "texto": "¿Qué índice mide la capacidad real de un proceso considerando su centrado respecto a las especificaciones?",
+                "opciones": [
+                  { "id": "a", "texto": "Índice Cpk" },
+                  { "id": "b", "texto": "Tasa TIR" },
+                  { "id": "c", "texto": "Factor VAN" }
+                ],
+                "correctaId": "a"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "c-iso",
+      "codigo": "TRI",
+      "slug": "sistemas-integrados-de-gestion-iso-14001-9001-45001",
+      "titulo": "Sistemas Integrados de Gestión ISO 9001 – ISO 14001 – ISO 45001",
+      "descripcion": "Implementa y audita un Sistema Integrado de Gestión (SIG) bajo la estructura de alto nivel ISO, alineando procesos estratégicos, matrices de riesgos y auditorías internas.",
+      "categoria": "Calidad",
+      "nivel": "Especialización",
+      "modalidad": "En Vivo",
+      "horas": 150,
+      "precio": 299.00,
+      "fechaInicio": "2026-11-24",
+      "fechaFin": "2027-01-10",
+      "convocatoria": "abierta",
+      "acreditacionCIP": true,
+      "ownerB2B": null,
+      "miniatura": "https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&q=80&w=900",
+      "profesor": {
+        "nombre": "Ing. José",
+        "apellido": "Saucedo Vergara",
+        "avatar": "JS",
+        "telefono": "+51 923 944 313",
+        "especialidad": "Lead Auditor IRCA"
+      },
+      "whatsappGroup": "https://rebrand.ly/ssomacipg",
+      "asesorUrl": "https://wa.me/51901931739",
+      "brochure": "https://rebrand.ly/ipgssomacjl-01",
+      "modulos": [
+        {
+          "id": "iso-m1",
+          "titulo": "SEMANA 01: Contexto Organizacional y Liderazgo SIG",
+          "orden": 0,
+          "lecciones": [
+            {
+              "id": "iso-1-1",
+              "titulo": "LECCIÓN 01: Interpretación Integrada Cláusulas 4 a 10",
+              "contenido": "Mapeo transversal de requisitos comunes e integración documental sin burocracia.",
+              "video_url": "https://www.youtube.com/embed/Q0K7EgL8rWE",
+              "esEnVivo": false,
+              "duracion": "2h 10m",
+              "recursos": []
+            }
+          ],
+          "evaluacion": {
+            "id": "eval-iso-1",
+            "titulo": "Evaluación — Auditor Interno Trinorma",
+            "apertura": "24/11, 09:00 a.m.",
+            "cierre": "15/01, 11:59 p.m.",
+            "intentosMaximos": 2,
+            "puntajeAprobacion": 12,
+            "preguntas": [
+              {
+                "id": "q1",
+                "texto": "¿Qué cláusula de las normas ISO 9001/14001/45001 aborda la Evaluación del Desempeño y Auditoría Interna?",
+                "opciones": [
+                  { "id": "a", "texto": "Cláusula 9" },
+                  { "id": "b", "texto": "Cláusula 4" },
+                  { "id": "c", "texto": "Cláusula 1" }
+                ],
+                "correctaId": "a"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "c-haccp",
+      "codigo": "BPM",
+      "slug": "implementacion-y-auditoria-sistema-haccp-bpm",
+      "titulo": "Implementación y Auditoría del Sistema HACCP y Buenas Prácticas BPM",
+      "descripcion": "Programa especializado en inocuidad alimentaria, Programas de Higiene y Saneamiento (POES/SSOP), trazabilidad y Puntos Críticos de Control (PCC) según Codex Alimentarius.",
+      "categoria": "Gestión de Calidad Alimentaria",
+      "nivel": "Básico",
+      "modalidad": "En Vivo",
+      "horas": 120,
+      "precio": 0.00,
+      "fechaInicio": "2026-11-30",
+      "fechaFin": "2026-12-22",
+      "convocatoria": "abierta",
+      "acreditacionCIP": true,
+      "ownerB2B": null,
+      "miniatura": "https://images.unsplash.com/photo-1581093458791-9f3c3900df4b?auto=format&fit=crop&q=80&w=900",
+      "profesor": {
+        "nombre": "Lic. Viviana",
+        "apellido": "Scotto Zumaeta",
+        "avatar": "VS",
+        "telefono": "+51 901 931 739",
+        "especialidad": "Especialista en Inocuidad Alimentaria y FSSC 22000"
+      },
+      "whatsappGroup": "https://rebrand.ly/ssomacipg",
+      "asesorUrl": "https://wa.me/51901931739",
+      "brochure": "https://rebrand.ly/ipgssomacjl-01",
+      "modulos": [
+        {
+          "id": "hac-m1",
+          "titulo": "SEMANA 01: BPM, POES y los 7 Principios HACCP",
+          "orden": 0,
+          "lecciones": [
+            {
+              "id": "hac-1-1",
+              "titulo": "LECCIÓN 01: Diseño Higiénico y Prerrequisitos BPM",
+              "contenido": "Control de peligros biológicos, químicos y físicos y validación de límites críticos en planta.",
+              "video_url": "https://www.youtube.com/embed/dPI8tBQJfF4",
+              "esEnVivo": false,
+              "duracion": "1h 50m",
+              "recursos": []
+            }
+          ],
+          "evaluacion": {
+            "id": "eval-hac-1",
+            "titulo": "Evaluación — Inocuidad HACCP & BPM",
+            "apertura": "30/11, 09:00 a.m.",
+            "cierre": "30/12, 11:59 p.m.",
+            "intentosMaximos": 2,
+            "puntajeAprobacion": 12,
+            "preguntas": [
+              {
+                "id": "q1",
+                "texto": "¿Cuántos principios conforman el sistema HACCP según el Codex Alimentarius?",
+                "opciones": [
+                  { "id": "a", "texto": "7 Principios" },
+                  { "id": "b", "texto": "3 Principios" },
+                  { "id": "c", "texto": "12 Principios" }
+                ],
+                "correctaId": "a"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "c-economia",
+      "codigo": "ECO",
+      "slug": "economia-circular-y-gestion-ambiental",
+      "titulo": "Economía Circular y Valorización de Residuos Industriales",
+      "descripcion": "Diseño de modelos circulares, simbiosis industrial, análisis de ciclo de vida (ACV), huella de carbono e informes de sostenibilidad ESG.",
+      "categoria": "Ambiental",
+      "nivel": "Intermedio",
+      "modalidad": "Asíncrono",
+      "horas": 90,
+      "precio": 249.90,
+      "fechaInicio": "2026-11-15",
+      "fechaFin": "2026-12-30",
+      "convocatoria": "abierta",
+      "acreditacionCIP": false,
+      "ownerB2B": null,
+      "miniatura": "https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?auto=format&fit=crop&q=80&w=900",
+      "profesor": {
+        "nombre": "Ing. Mariana",
+        "apellido": "Delgado Paz",
+        "avatar": "MD",
+        "telefono": "+51 901 931 739",
+        "especialidad": "Consultora Senior ESG & Cambio Climático"
+      },
+      "whatsappGroup": "https://rebrand.ly/ssomacipg",
+      "asesorUrl": "https://wa.me/51901931739",
+      "brochure": "https://rebrand.ly/ipgssomacjl-01",
+      "modulos": [
+        {
+          "id": "eco-m1",
+          "titulo": "SEMANA 01: Transición Lineal a Circular y Métricas ESG",
+          "orden": 0,
+          "lecciones": [
+            {
+              "id": "eco-1-1",
+              "titulo": "LECCIÓN 01: Estrategias de las 9R y Ecodiseño Industrial",
+              "contenido": "Casos reales de valorización en minería, agroindustria y manufactura latinoamericana.",
+              "video_url": "https://www.youtube.com/embed/uPCbjEoV2Jc",
+              "esEnVivo": false,
+              "duracion": "1h 35m",
+              "recursos": []
+            }
+          ],
+          "evaluacion": null
+        }
+      ]
+    },
+    {
+      "id": "c-iperc",
+      "codigo": "VOL",
+      "slug": "induccion-corporativa-anexo-4-volcan",
+      "titulo": "Inducción Corporativa Anexo 4 DS 024-2016-EM (Exclusivo Volcan)",
+      "descripcion": "Programa interno obligatorio de homologación en estándares de vida, reglas por la vida y controles críticos para personal propio y contratistas de Compañía Minera Volcan.",
+      "categoria": "Seguridad",
+      "nivel": "Básico",
+      "modalidad": "Híbrido",
+      "horas": 40,
+      "precio": 0.00,
+      "fechaInicio": "2026-01-01",
+      "fechaFin": "2026-12-31",
+      "convocatoria": "abierta",
+      "acreditacionCIP": false,
+      "ownerB2B": "volcan",
+      "miniatura": "https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&q=80&w=900",
+      "profesor": {
+        "nombre": "Ing. José",
+        "apellido": "Saucedo Vergara",
+        "avatar": "JS",
+        "telefono": "+51 923 944 313",
+        "especialidad": "Instructor Interno Homologado Volcan"
+      },
+      "whatsappGroup": "https://rebrand.ly/ssomacipg",
+      "asesorUrl": "https://wa.me/51987654321",
+      "brochure": "#",
+      "modulos": [
+        {
+          "id": "vol-m1",
+          "titulo": "MÓDULO ÚNICO: 10 Reglas por la Vida y Estándares Críticos",
+          "orden": 0,
+          "lecciones": [
+            {
+              "id": "vol-1-1",
+              "titulo": "LECCIÓN 01: Estándares Críticos en Operaciones Subterráneas",
+              "contenido": "Desatado de rocas, ventilación, sostenimiento, bloqueo de energías y tránsito de equipos pesados.",
+              "video_url": "https://www.youtube.com/embed/6AvmEgB8QDA",
+              "esEnVivo": false,
+              "duracion": "2h 00m",
+              "recursos": []
+            }
+          ],
+          "evaluacion": {
+            "id": "eval-vol-1",
+            "titulo": "Evaluación Obligatoria Anexo 4",
+            "apertura": " Permanente",
+            "cierre": "Permanente",
+            "intentosMaximos": 3,
+            "puntajeAprobacion": 16,
+            "preguntas": [
+              {
+                "id": "q1",
+                "texto": "Antes de intervenir cualquier equipo energizado en unidad minera, ¿qué procedimiento es innegociable?",
+                "opciones": [
+                  { "id": "a", "texto": "Aislamiento, Bloqueo y Etiquetado (LOTO) + Prueba de Energía Cero" },
+                  { "id": "b", "texto": "Avisar verbalmente al compañero de turno" },
+                  { "id": "c", "texto": "Apagar solo el interruptor de iluminación" }
+                ],
+                "correctaId": "a"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "enrollments": {
+    "estudiante@demo.pe": {
+      "c-ssomac": {
+        "enrolledAt": "2026-08-17",
+        "lecCompleted": { "lec-1-1": true, "lec-1-2": true, "lec-2-1": true, "lec-2-2": true },
+        "evals": {
+          "eval-s1": { "attempts": 1, "bestScore": 18, "passed": true },
+          "eval-s2": { "attempts": 1, "bestScore": 20, "passed": true },
+          "eval-s3": { "attempts": 1, "bestScore": 20, "passed": true },
+          "eval-s4": { "attempts": 1, "bestScore": 18, "passed": true }
+        },
+        "notes": {
+          "lec-1-1": "Revisar artículo 49 de la Ley 29783 sobre obligaciones del empleador y auditorías periódicas."
+        },
+        "passed": true,
+        "certificateCode": "JL-01SSO-20260827-72458910-01-CIP"
+      },
+      "c-lean": {
+        "enrolledAt": "2026-10-05",
+        "lecCompleted": {},
+        "evals": {},
+        "notes": {},
+        "passed": false,
+        "certificateCode": null
+      }
+    },
+    "cliente@volcan.pe": {
+      "c-ssomac": {
+        "enrolledAt": "2026-08-20",
+        "lecCompleted": { "lec-1-1": true, "lec-1-2": true, "lec-2-1": true, "lec-2-2": true },
+        "evals": {
+          "eval-s1": { "attempts": 1, "bestScore": 20, "passed": true },
+          "eval-s2": { "attempts": 1, "bestScore": 18, "passed": true }
+        },
+        "notes": {
+          "lec-2-2": "Aplicar formato PETAR actualizado en nivel 4200 Unidad Chungar."
+        },
+        "passed": false,
+        "certificateCode": null
+      },
+      "c-iperc": {
+        "enrolledAt": "2026-08-20",
+        "lecCompleted": { "vol-1-1": true },
+        "evals": {
+          "eval-vol-1": { "attempts": 1, "bestScore": 20, "passed": true }
+        },
+        "notes": {},
+        "passed": true,
+        "certificateCode": "VOL-01IND-20260825-46882190-01"
+      }
+    },
+    "analista@volcan.pe": {
+      "c-economia": {
+        "enrolledAt": "2026-09-02",
+        "lecCompleted": { "eco-1-1": true },
+        "evals": {},
+        "notes": {},
+        "passed": true,
+        "certificateCode": "JL-02ECO-20260915-70881234-01"
+      }
+    },
+    "alumno@ipgingenieros.pe": {
+      "c-ssomac": {
+        "enrolledAt": "2026-08-15",
+        "lecCompleted": { "lec-1-1": true, "lec-1-2": true },
+        "evals": {
+          "eval-s1": { "attempts": 1, "bestScore": 16, "passed": true }
+        },
+        "notes": {},
+        "passed": false,
+        "certificateCode": null
+      }
+    },
+    "residente@aesa.pe": {
+      "c-ssomac": {
+        "enrolledAt": "2026-08-18",
+        "lecCompleted": { "lec-1-1": true, "lec-1-2": true, "lec-2-1": true },
+        "evals": {},
+        "notes": {},
+        "passed": false,
+        "certificateCode": null
+      }
+    },
+    "prevencionista@aesa.pe": {
+      "c-iso": {
+        "enrolledAt": "2026-08-19",
+        "lecCompleted": { "iso-1-1": true },
+        "evals": {
+          "eval-iso-1": { "attempts": 1, "bestScore": 20, "passed": true }
+        },
+        "notes": {},
+        "passed": true,
+        "certificateCode": "AESA-01TRI-20260901-71554321-01"
+      }
+    }
+  },
+  "certificates": {
+    "JL-01SSO-20260827-72458910-01-CIP": {
+      "code": "JL-01SSO-20260827-72458910-01-CIP",
+      "email": "estudiante@demo.pe",
+      "dni": "72458910",
+      "estudiante": "Andrea Lucía Valdivia Soto",
+      "cursoId": "c-ssomac",
+      "curso": "Supervisor SSOMAC (Seguridad, Salud Ocupacional, Medio Ambiente y Calidad)",
+      "horas": 150,
+      "nota": 19,
+      "fecha": "27 de agosto de 2026",
+      "acreditacion": "Colegio de Ingenieros del Perú - CD Pasco & EduForge Academy",
+      "gerente": "Leonardo R. Arias Limaylla",
+      "directora": "Maleny M. Uscamayta Crisostomo",
+      "decano": "Ing. Eduardo Juan Rojas Quispe",
+      "estado": "vigente",
+      "hash": "SHA-256: 9a4f8b2d7e1c6a0b3f9d2e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c"
+    },
+    "VOL-01IND-20260825-46882190-01": {
+      "code": "VOL-01IND-20260825-46882190-01",
+      "email": "cliente@volcan.pe",
+      "dni": "46882190",
+      "estudiante": "Luis Fernando Quispe Huamán",
+      "cursoId": "c-iperc",
+      "curso": "Inducción Corporativa Anexo 4 DS 024-2016-EM (Exclusivo Volcan)",
+      "horas": 40,
+      "nota": 20,
+      "fecha": "25 de agosto de 2026",
+      "acreditacion": "Compañía Minera Volcan S.A.A. — Homologación Ley 29783",
+      "gerente": "Leonardo R. Arias Limaylla",
+      "directora": "Ing. Carlos Alberto Mendoza Ríos",
+      "decano": "",
+      "estado": "vigente",
+      "hash": "SHA-256: 3c7e1b9a4d2f8e6c0a5b1d3f7e9a2c4b6d8f0e1a3c5b7d9f1e3a5c7b9d0e2f4a"
+    },
+    "JL-02ECO-20260915-70881234-01": {
+      "code": "JL-02ECO-20260915-70881234-01",
+      "email": "analista@volcan.pe",
+      "dni": "70881234",
+      "estudiante": "Fiorella Paredes Luna",
+      "cursoId": "c-economia",
+      "curso": "Economía Circular y Valorización de Residuos Industriales",
+      "horas": 90,
+      "nota": 19,
+      "fecha": "15 de septiembre de 2026",
+      "acreditacion": "EduForge Enterprise Academy",
+      "gerente": "Leonardo R. Arias Limaylla",
+      "directora": "Maleny M. Uscamayta Crisostomo",
+      "decano": "",
+      "estado": "vigente",
+      "hash": "SHA-256: 7b2d4f6a8c0e1a3b5d7f9e1c3a5b7d9f0a2c4e6b8d0f1a3c5e7b9d1f3a5c7e9b"
+    },
+    "AESA-01TRI-20260901-71554321-01": {
+      "code": "AESA-01TRI-20260901-71554321-01",
+      "email": "prevencionista@aesa.pe",
+      "dni": "71554321",
+      "estudiante": "Diana Torres Medina",
+      "cursoId": "c-iso",
+      "curso": "Sistemas Integrados de Gestión ISO 9001 – ISO 14001 – ISO 45001",
+      "horas": 150,
+      "nota": 20,
+      "fecha": "01 de septiembre de 2026",
+      "acreditacion": "AESA Infraestructura y Minería & EduForge",
+      "gerente": "Leonardo R. Arias Limaylla",
+      "directora": "Roberto Salazar Vargas",
+      "decano": "",
+      "estado": "vigente",
+      "hash": "SHA-256: 5e9c1a3f7b2d4e6a8c0b2d4f6a8e0c2b4d6f8a0c2e4b6d8f0a1c3e5b7d9f1a3c"
+    }
+  },
+  "externalCertificates": {
+    "estudiante@demo.pe": [
+      {
+        "id": "ext-cert-1",
+        "titulo": "Auditor Interno Trinorma (ISO 9001, 14001, 45001)",
+        "institucion": "SGS Academy Perú",
+        "horas": 48,
+        "fecha": "2025-11-20",
+        "archivo": "sgs_trinorma_andrea.pdf",
+        "hash": "SHA-256: 4f8b9a2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a"
+      }
+    ],
+    "cliente@volcan.pe": [
+      {
+        "id": "ext-cert-2",
+        "titulo": "Acreditación Manejo Defensivo 4x4 Alta Montaña",
+        "institucion": "Touring & Automóvil Club del Perú",
+        "horas": 24,
+        "fecha": "2026-02-14",
+        "archivo": "manejo_4x4_luis.pdf",
+        "hash": "SHA-256: 8a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0b1c"
+      }
+    ]
+  },
+  "orders": [
+    {
+      "id": "#000206",
+      "email": "estudiante@demo.pe",
+      "cliente": "Andrea Lucía Valdivia Soto",
+      "dni": "72458910",
+      "cursos": ["Supervisor SSOMAC (Seguridad, Salud Ocupacional, Medio Ambiente y Calidad)"],
+      "courseIds": ["c-ssomac"],
+      "subtotal": 161.01,
+      "igv": 28.98,
+      "total": 189.99,
+      "moneda": "PEN",
+      "cupon": "-",
+      "metodo": "Transferencia",
+      "estado": "COMPLETADO",
+      "fecha": "17 ago. 2026"
+    },
+    {
+      "id": "#000219",
+      "email": "estudiante@demo.pe",
+      "cliente": "Andrea Lucía Valdivia Soto",
+      "dni": "72458910",
+      "cursos": ["Lean Six Sigma – Green Belt para Excelencia Operacional"],
+      "courseIds": ["c-lean"],
+      "subtotal": 147.88,
+      "igv": 26.62,
+      "total": 174.50,
+      "moneda": "PEN",
+      "cupon": "IPG50 (-50%)",
+      "metodo": "Tarjeta Visa",
+      "estado": "COMPLETADO",
+      "fecha": "05 oct. 2026"
+    },
+    {
+      "id": "#000234",
+      "email": "alumno@ipgingenieros.pe",
+      "cliente": "Marco Antonio Rojas Espinoza",
+      "dni": "47991023",
+      "cursos": ["Supervisor SSOMAC (Seguridad, Salud Ocupacional, Medio Ambiente y Calidad)"],
+      "courseIds": ["c-ssomac"],
+      "subtotal": 161.01,
+      "igv": 28.98,
+      "total": 189.99,
+      "moneda": "PEN",
+      "cupon": "-",
+      "metodo": "Yape / Plin",
+      "estado": "PENDIENTE",
+      "fecha": "24 nov. 2026"
+    }
+  ],
+  "quotes": [
+    {
+      "id": "COT-2026-089",
+      "b2bId": "aesa",
+      "empresa": "AESA Infraestructura y Minería",
+      "curso": "Ampliación Bolsa Corporativa (+25 Clientes) + Supervisor SSOMAC",
+      "licencias": 25,
+      "precioUnitario": 151.99,
+      "total": 3799.75,
+      "estado": "pendiente",
+      "fecha": "25 de noviembre de 2026",
+      "contacto": "empresa@aesa.pe"
+    },
+    {
+      "id": "COT-2026-074",
+      "b2bId": "volcan",
+      "empresa": "Compañía Minera Volcan S.A.A.",
+      "curso": "Lote Anual Licencias SSOMAC & Trinorma ISO",
+      "licencias": 50,
+      "precioUnitario": 114.00,
+      "total": 5700.00,
+      "estado": "aprobada",
+      "fecha": "10 de octubre de 2026",
+      "contacto": "empresa@volcan.pe"
+    }
+  ],
+  "coupons": [
+    { "code": "IPG50", "type": "percent", "value": 50, "usos": 14, "maxUsos": 100 },
+    { "code": "IPGFREE", "type": "percent", "value": 100, "usos": 3, "maxUsos": 20 },
+    { "code": "CYBER25", "type": "percent", "value": 25, "usos": 29, "maxUsos": 200 }
+  ],
+  "comments": [
+    {
+      "id": "com-1",
+      "courseId": "c-ssomac",
+      "leccionId": "lec-1-1",
+      "usuario": { "nombre": "Luis Fernando", "apellido": "Quispe Huamán", "rol": "ESTUDIANTE", "avatar": "LQ" },
+      "contenido": "Excelente cátedra ingeniero. ¿La matriz IPERC descargable aplica tanto para DS 024-2016-EM (Minería) como para Ley 29783 general?",
+      "creado_en": "2026-10-18T21:00:00.000Z",
+      "respuestas": [
+        {
+          "id": "com-1r",
+          "usuario": { "nombre": "Ing. José", "apellido": "Saucedo Vergara", "rol": "DOCENTE", "avatar": "JS" },
+          "contenido": "Así es estimado Luis. En la pestaña 2 del Excel encuentras la matriz 5x5 del Anexo 7 del DS 024-2016-EM y su modificatoria DS 023-2017-EM.",
+          "creado_en": "2026-10-18T22:15:00.000Z"
+        }
+      ]
+    }
+  ],
+  "announcements": [
+    {
+      "id": "ann-1",
+      "titulo": "Auditoría Anual de Certificados CIP Habilitada",
+      "mensaje": "Todas las empresas con convenio CIP activo ya pueden descargar sus reportes consolidados de cumplimiento 2026 desde su Portal Empresa.",
+      "audiencia": "todos",
+      "fecha": "26 nov. 2026",
+      "autor": "cesar.nieto.ore@gmail.com"
+    }
+  ],
+  "auditLogs": [
+    { "id": "log-1", "fecha": "26/11/2026 09:15", "actor": "cesar.nieto.ore@gmail.com", "rol": "MASTER", "accion": "Configuración de Cupos B2B", "detalle": "Asignó límite de 50 clientes activos a Compañía Minera Volcan S.A.A." },
+    { "id": "log-2", "fecha": "25/11/2026 16:40", "actor": "empresa@aesa.pe", "rol": "EMPRESA", "accion": "Solicitud de Ampliación de Licencias", "detalle": "AESA alcanzó 2/2 clientes (100% de cuota) y solicitó +25 cupos (COT-2026-089)." },
+    { "id": "log-3", "fecha": "24/11/2026 11:20", "actor": "instructor@volcan.pe", "rol": "COLABORADOR", "accion": "Actualización Académica", "detalle": "Publicó formato PETAR editable en Semana 02 de Supervisor SSOMAC." }
+  ],
+  "settings": {
+    "platformName": "EduForge",
+    "platformSubtitle": "Instituto & Plataforma SaaS de Especialización Industrial",
+    "currency": "PEN",
+    "enableTax": true,
+    "taxRate": 18,
+    "globalDiscount": 0,
+    "supportPhone": "+51 901 931 739",
+    "supportEmail": "contacto@eduforge.pe",
+    "paymentMethods": {
+      "card": true,
+      "yape": true,
+      "transfer": true
+    },
+    "authorities": {
+      "gerente": "Leonardo R. Arias Limaylla",
+      "cargoGerente": "Gerente General",
+      "directora": "Maleny M. Uscamayta Crisostomo",
+      "cargoDirectora": "Directora Académica",
+      "decano": "Ing. Eduardo Juan Rojas Quispe",
+      "cargoDecano": "Decano CIP - Consejo Departamental"
+    }
+  }
 }

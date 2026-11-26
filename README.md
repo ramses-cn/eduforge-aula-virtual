@@ -1,24 +1,24 @@
-# EduForge Enterprise V4 — Aula Virtual & Consola SaaS B2B
+# EduForge Enterprise V5 — Plataforma SaaS Multi-Empresa & Aula Virtual Pro
 
-Plataforma integral de capacitación industrial especializada (SSOMAC, Ambiental, Calidad) con arquitectura multi-empresa (B2B SaaS), tema claro premium por defecto, motor financiero multi-divisa y emisión de certificados verificados con hash SHA-256.
+Ecosistema educativo e industrial de 4 niveles diseñado en tema claro institucional por defecto, listo para operación local (`server.ps1`), despliegue estático y edición visual en **Lovable** vía GitHub.
 
-## Cuentas Demo Preconfiguradas
-- **Estudiante B2B (Minera Volcan)**: `psico.csar@gmail.com`
-- **Súper Administrador SaaS**: `jose.saucedo@gmail.com`
-- **Colaborador Académico (Content Loader)**: `maria.lopez@eduforge.com`
+## Niveles de Cuenta Preconfigurados
 
-## Módulos Principales
-1. **Aula Virtual Interactiva**: Reproductor de clases grabadas y sesiones en vivo, control de progreso por lección, recursos descargables y foro de comentarios/respuestas.
-2. **Motor de Evaluaciones y Certificados PDF**: Examen final con calificación automática, control de intentos y generación de certificados PDF con firma criptográfica (`jsPDF`) + validador público.
-3. **Portafolio del Estudiante**: Bóveda para certificados oficiales de EduForge y carga de diplomas externos.
-4. **Consola Súper Admin B2B (6 Pestañas)**:
-   - **Empresas & Planes**: Configuración de planes SaaS, colores corporativos dinámicos y permisos por organización.
-   - **Cursos & Precios**: Gestión de catálogo, instructores, enlaces de WhatsApp y brochures.
-   - **Cupones**: Creación y baja de cupones porcentuales (`IPG50`, `IPGFREE`).
-   - **Cotizaciones B2B**: Solicitud de lotes de licencias con descuentos por volumen y descarga de propuestas comerciales formales en PDF.
-   - **Finanzas & Cyber**: Multi-moneda (`PEN`, `USD`, `EUR`), desglose de impuestos (`IGV`) en checkout y campañas de descuento global.
-   - **Colaboradores**: Gestión de accesos y roles del equipo académico.
+| Nivel | Correo de Acceso | Rol y Alcance |
+| :--- | :--- | :--- |
+| **1. Administrador Master (Oficial)** | `cesar.nieto.ore@gmail.com` | Gobierno global SaaS (8 módulos): control de cupos máximos de clientes por empresa (`maxClients`), kill-switch de licencias, feature flags, MRR, conciliación de pedidos, aprobación automática de lotes B2B, revocación de certificados, modo supervisión en vivo (*"Ver como..."*) y auditoría. |
+| **2. Cuenta Empresa (Enterprise)** | `empresa@volcan.pe` *(referencial)* | Compañía Minera Volcan (2/50 cupos activos, cursos In-House, White-Label, matriz de cumplimiento PDF). |
+| **2. Cuenta Empresa (Tope de Cuota)** | `empresa@aesa.pe` *(referencial)* | AESA Infraestructura (2/2 cupos al límite para probar el bloqueo automático de licencias y solicitud de ampliación al Master). |
+| **2b. Colaborador / Docente** | `instructor@volcan.pe` *(referencial)* | Carga de clases grabadas, sesiones Zoom en vivo y materiales descargables. |
+| **3. Cliente / Estudiante B2C** | `estudiante@demo.pe` *(referencial)* | Portal completo con `Mis Cursos`, `Aula Virtual Pro 3 Zonas` (6 pestañas + evaluaciones semanales), `Mis Pedidos` (`#000206` PDF), `Mis Certificados` CIP + Bóveda Externa SHA-256 y `Mi Perfil` con DNI. |
+| **3. Cliente / Trabajador B2B** | `cliente@volcan.pe` *(referencial)* | Trabajador corporativo con acceso directo por convenio empresarial. |
 
-## Ejecución
-- **Modo Servidor Local PowerShell**: `powershell -ExecutionPolicy Bypass -File server.ps1` (`http://localhost:3000`)
-- **Modo Web / Vite / Lovable**: `npm run dev` (cuenta con interceptor autónomo `api-fallback.js` sincronizado con `database.json` y `localStorage`).
+## Estructura Modular V5
+- `index.html` & `styles.css`: Sistema de diseño claro institucional con modo oscuro opcional y cinta de supervisión Master.
+- `database.json`: Base de datos relacional en JSON con empresas, planes, 6 programas completos, matrículas, pedidos, cotizaciones, certificados CIP y bitácora de auditoría.
+- `api-fallback.js` & `server.ps1`: Motor transaccional unificado que persiste en disco (`database.json`) en local (`http://localhost:3000`) y en `localStorage` en entornos cloud/Vite/Lovable (`http://localhost:8080`).
+- `src/state.js` & `src/pdf-generators.js`: Estado reactivo y generadores `jsPDF` (Certificados CIP, Comprobantes de Pedido, Cotizaciones B2B y Reportes de Auditoría SUNAFIL/ISO).
+- `src/public-views.js`: Portal Público Abierto (Catálogo 5 filtros, Ficha de Curso, Nosotros & Planes B2B, Validador Criptográfico, Login/Registro y Checkout).
+- `src/student-views.js`: Portal Cliente / Estudiante y Aula Virtual Pro de 3 zonas.
+- `src/company-views.js`: Portal Corporativo para Cuentas Empresas y Colaboradores.
+- `src/master-views.js`: Consola de Gobierno SaaS de 8 módulos del Administrador Master.
