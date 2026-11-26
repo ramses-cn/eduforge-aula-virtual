@@ -3,7 +3,7 @@
 
 (function () {
   const originalFetch = window.fetch.bind(window);
-  const STORAGE_KEY = 'eduforge_v6_cloud_db';
+  const STORAGE_KEY = 'eduforge_v6_1_cloud_db';
   const SESSION_EMAIL_KEY = 'eduforge_v5_email';
   const IMPERSONATE_EMAIL_KEY = 'eduforge_v5_impersonate';
 
@@ -107,10 +107,18 @@
     });
   }
 
+  function isAIEnabledForUser(db, user) {
+    if (!user) return false;
+    if (user.rol === 'master') return true;
+    if (user.habilitarIA === true) return true;
+    if (user.b2bId) return Boolean(db.b2b?.[user.b2bId]?.habilitarIA === true);
+    return Boolean(db.settings?.llm?.enableAIForB2C === true);
+  }
+
   function enrichUser(db, user) {
     if (!user) return null;
     const b2b = user.b2bId && db.b2b[user.b2bId] ? db.b2b[user.b2bId] : null;
-    return { ...user, b2b };
+    return { ...user, b2b, aiEnabled: isAIEnabledForUser(db, user) };
   }
 
   function randomSHA256() {
@@ -317,26 +325,45 @@
         return jsonRes({ error: 'Has alcanzado el número máximo de intentos para esta evaluación.' }, 400);
       }
 
-      const totalQ = ev.preguntas.length || 1;
+      const allowAI = isAIEnabledForUser(db, activeUser);
+      const rawPreguntas = ev.preguntas || [];
+      const filteredPreguntas = allowAI ? rawPreguntas : rawPreguntas.filter(q => q.tipo !== 'abierta_llm');
+      const activeQuestions = filteredPreguntas.length > 0 ? filteredPreguntas : rawPreguntas;
+      const totalQ = activeQuestions.length || 1;
       let sumScore = 0;
       let correct = 0;
       const questionFeedback = [];
 
-      ev.preguntas.forEach(q => {
+      activeQuestions.forEach(q => {
         if (q.tipo === 'abierta_llm') {
-          const llmRes = openResults[q.id] || { score: 0, feedback: 'Sin respuesta evaluada.', criteriaBreakdown: [], source: 'expert-engine' };
-          const qScore = Math.max(0, Math.min(20, Number(llmRes.score || 0)));
-          sumScore += qScore;
-          if (qScore >= (ev.puntajeAprobacion || 12)) correct++;
-          questionFeedback.push({
-            id: q.id,
-            tipo: 'abierta_llm',
-            score: qScore,
-            passed: qScore >= (ev.puntajeAprobacion || 12),
-            feedback: llmRes.feedback,
-            criteriaBreakdown: llmRes.criteriaBreakdown || [],
-            source: llmRes.source || 'expert-engine'
-          });
+          if (allowAI) {
+            const llmRes = openResults[q.id] || { score: 0, feedback: 'Sin respuesta evaluada.', criteriaBreakdown: [], source: 'expert-engine' };
+            const qScore = Math.max(0, Math.min(20, Number(llmRes.score || 0)));
+            sumScore += qScore;
+            if (qScore >= (ev.puntajeAprobacion || 12)) correct++;
+            questionFeedback.push({
+              id: q.id,
+              tipo: 'abierta_llm',
+              score: qScore,
+              passed: qScore >= (ev.puntajeAprobacion || 12),
+              feedback: llmRes.feedback,
+              criteriaBreakdown: llmRes.criteriaBreakdown || [],
+              source: llmRes.source || 'expert-engine'
+            });
+          } else {
+            const rawText = String(answers?.[q.id] || '').trim();
+            const qScore = rawText.length >= 20 ? 16 : 8;
+            sumScore += qScore;
+            if (qScore >= (ev.puntajeAprobacion || 12)) correct++;
+            questionFeedback.push({
+              id: q.id,
+              tipo: 'abierta_regular',
+              score: qScore,
+              passed: qScore >= (ev.puntajeAprobacion || 12),
+              feedback: rawText.length >= 20 ? 'Respuesta registrada para revisión docente.' : 'Respuesta breve; desarrolla mayor detalle técnico.',
+              source: 'eval'
+            });
+          }
         } else {
           const isOk = answers && answers[q.id] === q.correctaId;
           if (isOk) {
@@ -368,7 +395,7 @@
       db.enrollments[activeUser.email][courseId] = enr;
 
       const certCode = issueCertificateIfEligible(db, activeUser, course, enr);
-      addAudit(db, activeUser.email, activeUser.rol, 'Evaluación Mixta / LLM', `${ev.titulo} (${course.titulo}) — Nota: ${score}/20 (Cambios pestaña: ${prev.tabSwitches}).`);
+      addAudit(db, activeUser.email, activeUser.rol, allowAI ? 'Evaluación Mixta / LLM' : 'Evaluación Semanal', `${ev.titulo} (${course.titulo}) — Nota: ${score}/20 (Cambios pestaña: ${prev.tabSwitches}).`);
       await persistDB(db);
       return jsonRes({
         success: true,
@@ -1004,6 +1031,7 @@
         habilitarBovedaExterna: Boolean(payload.habilitarBovedaExterna),
         habilitarCursosPropios: Boolean(payload.habilitarCursosPropios),
         habilitarWhiteLabel: Boolean(payload.habilitarWhiteLabel),
+        habilitarIA: Boolean(payload.habilitarIA),
         allowedCourses: payload.allowedCourses || existing.allowedCourses || db.courses.filter(c => !c.ownerB2B).map(c => c.id)
       };
 
@@ -1041,7 +1069,10 @@
       if (payload.status) {
         comp.status = payload.status;
       }
-      addAudit(db, realUser.email, 'MASTER', 'Control Rápido de Licencia', `${comp.nombre} -> Cupos clientes: ${comp.maxClients}, Estado: ${comp.status.toUpperCase()}.`);
+      if (payload.habilitarIA !== undefined) {
+        comp.habilitarIA = Boolean(payload.habilitarIA);
+      }
+      addAudit(db, realUser.email, 'MASTER', 'Control Rápido de Licencia / IA', `${comp.nombre} -> Cupos: ${comp.maxClients}, Estado: ${comp.status.toUpperCase()}, IA: ${comp.habilitarIA ? 'ACTIVA' : 'INACTIVA'}.`);
       await persistDB(db);
       return jsonRes({ success: true, company: comp });
     }
@@ -1120,12 +1151,16 @@
     }
 
     if (type === 'master.saveSettings') {
+      const nextLLM = { ...(db.settings.llm || {}), ...(payload.llm || {}) };
+      if (payload.llm?.enableAIForB2C !== undefined) {
+        nextLLM.enableAIForB2C = Boolean(payload.llm.enableAIForB2C);
+      }
       db.settings = {
         ...db.settings,
         ...payload,
         authorities: { ...db.settings.authorities, ...(payload.authorities || {}) },
         paymentMethods: { ...db.settings.paymentMethods, ...(payload.paymentMethods || {}) },
-        llm: { ...(db.settings.llm || {}), ...(payload.llm || {}) }
+        llm: nextLLM
       };
       addAudit(db, realUser.email, 'MASTER', 'Ajustes Globales SaaS', `Actualizó configuración financiera / motor IA / firmas.`);
       await persistDB(db);
@@ -1170,6 +1205,15 @@
       addAudit(db, realUser.email, 'MASTER', 'Control de Usuario', `${u.email} -> Activo: ${u.activo}, Rol: ${u.rol}.`);
       await persistDB(db);
       return jsonRes({ success: true });
+    }
+
+    if (type === 'master.toggleUserAI') {
+      const u = db.users.find(item => item.email === payload.email);
+      if (!u || u.rol === 'master') return jsonRes({ error: 'Cuenta no elegible para conmutación individual.' }, 400);
+      u.habilitarIA = !u.habilitarIA;
+      addAudit(db, realUser.email, 'MASTER', 'Control IA por Cliente', `${u.email} -> IA individual: ${u.habilitarIA ? 'ACTIVADA' : 'DESACTIVADA'}.`);
+      await persistDB(db);
+      return jsonRes({ success: true, habilitarIA: u.habilitarIA });
     }
 
     if (type === 'master.postAnnouncement') {

@@ -245,6 +245,7 @@
       "habilitarBovedaExterna": true,
       "habilitarCursosPropios": true,
       "habilitarWhiteLabel": true,
+      "habilitarIA": false,
       "allowedCourses": [
         "c-ssomac",
         "c-lean",
@@ -277,6 +278,7 @@
       "habilitarBovedaExterna": true,
       "habilitarCursosPropios": true,
       "habilitarWhiteLabel": true,
+      "habilitarIA": false,
       "allowedCourses": [
         "c-ssomac",
         "c-lean",
@@ -309,6 +311,7 @@
       "habilitarBovedaExterna": true,
       "habilitarCursosPropios": false,
       "habilitarWhiteLabel": false,
+      "habilitarIA": false,
       "allowedCourses": [
         "c-ssomac",
         "c-iso"
@@ -401,7 +404,7 @@
           ],
           "evaluacion": {
             "id": "eval-s1",
-            "titulo": "Evaluación 01 — Fundamentos e IPERC (Mixta + Caso LLM)",
+            "titulo": "Evaluación 01 — Fundamentos e IPERC",
             "apertura": "14/10, 09:00 a.m.",
             "cierre": "30/12, 11:59 p.m.",
             "duracionMinutos": 25,
@@ -1129,54 +1132,7 @@
           "eval-s1": {
             "attempts": 1,
             "bestScore": 19,
-            "passed": true,
-            "lastFeedback": [
-              {
-                "id": "q1",
-                "tipo": "opcion_multiple",
-                "score": 20,
-                "passed": true,
-                "feedback": "La matriz IPERC exige identificar el peligro (fuente/situación), evaluar probabilidad vs. severidad del riesgo y definir controles siguiendo la jerarquía normativa."
-              },
-              {
-                "id": "q2",
-                "tipo": "opcion_multiple",
-                "score": 20,
-                "passed": true,
-                "feedback": "La eliminación (o sustitución/ingeniería antes de controles administrativos y EPP) ataca directamente la causa raíz del peligro."
-              },
-              {
-                "id": "q3-llm",
-                "tipo": "abierta_llm",
-                "score": 18,
-                "passed": true,
-                "feedback": "Excelente análisis técnico (18/20). Integraste conceptos clave (paralizar, petar, iperc, inflamable) con enfoque preventivo y verificable.",
-                "criteriaBreakdown": [
-                  {
-                    "criterion": "Ordena la paralización inmediata del trabajo en caliente por riesgo inminente",
-                    "met": true,
-                    "comment": "Criterio abordado con terminología técnica pertinente."
-                  },
-                  {
-                    "criterion": "Aplica jerarquía de controles (retiro de inflamables, aislamiento, biombos, extintor y vigía)",
-                    "met": true,
-                    "comment": "Criterio abordado con terminología técnica pertinente."
-                  },
-                  {
-                    "criterion": "Exige emisión y firma de permiso PETAR previo e IPERC continuo",
-                    "met": true,
-                    "comment": "Criterio abordado con terminología técnica pertinente."
-                  },
-                  {
-                    "criterion": "Sustenta en principio de prevención / deber de supervisión de la Ley 29783",
-                    "met": true,
-                    "comment": "Criterio abordado con terminología técnica pertinente."
-                  }
-                ],
-                "source": "expert-engine"
-              }
-            ],
-            "tabSwitches": 0
+            "passed": true
           },
           "eval-s2": {
             "attempts": 1,
@@ -1803,7 +1759,8 @@
     "llm": {
       "provider": "expert-local",
       "model": "gemini-2.5-flash",
-      "apiKey": ""
+      "apiKey": "",
+      "enableAIForB2C": false
     }
   }
 }

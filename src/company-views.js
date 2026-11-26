@@ -1,6 +1,6 @@
 // EduForge V6 — Nivel 2: Portal Cuentas Empresas (RR.HH. / Administración Corporativa B2B + Colaboradores / Instructores)
 import {
-  appState, apiAction, navigateTo, formatMoney, getCourseProgress, openModal, closeModal, showToast, escapeHTML
+  appState, apiAction, navigateTo, formatMoney, getCourseProgress, hasAIAccess, openModal, closeModal, showToast, escapeHTML
 } from './state.js';
 import { generateCertificatePDF, generateQuotePDF, generateCompanyAuditPDF } from './pdf-generators.js';
 import {
@@ -438,6 +438,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
   const selectedCourse = courses.find(c => c.id === appState.selectedCourseId) || courses[0] || null;
   if (selectedCourse) appState.selectedCourseId = selectedCourse.id;
   const isMaster = appState.user?.rol === 'master';
+  const allowAI = hasAIAccess();
   const canEditSelected = Boolean(selectedCourse && (isMaster || selectedCourse.ownerB2B === appState.user?.b2bId));
   const companies = Object.values(appState.db?.b2b || {});
 
@@ -445,8 +446,8 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
     <div class="card" style="margin-bottom:1.25rem">
       <div class="card-header">
         <div>
-          <h3 class="card-title"><i class="ti ti-books"></i> Studio Académico, Materiales y Evaluaciones LLM</h3>
-          <p style="font-size:0.8rem;color:var(--text-muted)">Crea cursos globales o in-house, gestiona múltiples materiales por sesión y diseña evaluaciones con rúbrica IA.</p>
+          <h3 class="card-title"><i class="ti ti-books"></i> ${allowAI ? 'Studio Académico, Materiales y Evaluaciones LLM' : 'Studio Académico, Materiales y Evaluaciones'}</h3>
+          <p style="font-size:0.8rem;color:var(--text-muted)">${allowAI ? 'Crea cursos globales o in-house, gestiona múltiples materiales por sesión y diseña evaluaciones con rúbrica IA.' : 'Crea cursos, organiza semanas y carga múltiples materiales y evaluaciones por sesión.'}</p>
         </div>
         <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
           ${canEditSelected ? `<button class="btn btn-sm btn-secondary" id="btn-cb-edit-meta"><i class="ti ti-pencil"></i> Editar Datos / Precio</button>` : ''}
@@ -497,13 +498,13 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
                     <div style="font-size:0.75rem;color:var(--text-muted)">
                       ${(m.lecciones || []).length} clase(s) •
                       ${ev
-                        ? `<strong style="color:var(--primary)">${escapeHTML(ev.titulo)}</strong> (${qCount} preg.${llmCount ? `, ${llmCount} abierta LLM` : ''} • ${ev.duracionMinutos || 25} min • Mín ${ev.puntajeAprobacion || 12}/20)`
+                        ? `<strong style="color:var(--primary)">${escapeHTML(ev.titulo)}</strong> (${qCount} preg.${allowAI && llmCount ? `, ${llmCount} abierta LLM` : ''} • ${ev.duracionMinutos || 25} min • Mín ${ev.puntajeAprobacion || 12}/20)`
                         : 'Sin evaluación configurada'}
                     </div>
                   </div>
                   ${canEditSelected ? `
                     <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
-                      <button class="btn btn-sm ${ev ? 'btn-secondary' : 'btn-primary'}" data-cfg-eval="${escapeHTML(m.id)}"><i class="ti ti-sparkles"></i> ${ev ? 'Evaluación / Preguntas LLM' : '+ Crear Evaluación LLM'}</button>
+                      <button class="btn btn-sm ${ev ? 'btn-secondary' : 'btn-primary'}" data-cfg-eval="${escapeHTML(m.id)}"><i class="ti ${allowAI ? 'ti-sparkles' : 'ti-clipboard-check'}"></i> ${allowAI ? (ev ? 'Evaluación / Preguntas LLM' : '+ Crear Evaluación LLM') : (ev ? 'Configurar Evaluación' : '+ Crear Evaluación')}</button>
                       <button class="btn-icon" data-ren-mod="${escapeHTML(m.id)}" title="Renombrar semana"><i class="ti ti-pencil"></i></button>
                       <button class="btn-icon" data-del-mod="${escapeHTML(m.id)}" title="Eliminar semana"><i class="ti ti-trash" style="color:var(--danger)"></i></button>
                     </div>
@@ -511,7 +512,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
                 </div>
                 <div class="table-wrap">
                   <table class="data-table">
-                    <thead><tr><th>Lección</th><th>Tipo</th><th>Duración</th><th>Materiales & IA</th>${canEditSelected ? '<th style="width:95px">Acciones</th>' : ''}</tr></thead>
+                    <thead><tr><th>Lección</th><th>Tipo</th><th>Duración</th><th>${allowAI ? 'Materiales & IA' : 'Materiales'}</th>${canEditSelected ? '<th style="width:95px">Acciones</th>' : ''}</tr></thead>
                     <tbody>
                       ${(!m.lecciones || m.lecciones.length === 0)
                         ? `<tr><td colspan="${canEditSelected ? 5 : 4}" style="color:var(--text-muted)">Sin clases en esta semana. Usa "+ Agregar Clase / Material".</td></tr>`
@@ -525,7 +526,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
                             <td>${escapeHTML(l.duracion || '2h 00m')}</td>
                             <td>
                               <span class="badge-pill badge-info">${(l.recursos || []).length} archivo(s)</span>
-                              ${(l.flashcards || []).length > 0 ? `<span class="badge-pill badge-ok">${l.flashcards.length} flashcards</span>` : ''}
+                              ${allowAI && (l.flashcards || []).length > 0 ? `<span class="badge-pill badge-ok">${l.flashcards.length} flashcards</span>` : ''}
                             </td>
                             ${canEditSelected ? `
                               <td>
@@ -607,7 +608,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
       <label style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.85rem;font-weight:700;font-size:0.84rem">
         <input type="checkbox" id="cm-cip" ${courseToEdit?.acreditacionCIP !== false ? 'checked' : ''}> Incluir Acreditación Convenio CIP en el Certificado
       </label>
-      ${!courseToEdit ? `
+      ${!courseToEdit && allowAI ? `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.7rem 0.9rem;border-radius:10px;background:var(--primary-soft);margin-bottom:0.85rem;flex-wrap:wrap">
           <div style="font-size:0.8rem"><strong>¿Ahorrar tiempo?</strong> Genera sílabo de 3 semanas y 6 clases con IA según tu título.</div>
           <button type="button" class="btn btn-sm btn-primary" id="btn-cm-ai-outline"><i class="ti ti-sparkles"></i> Generar Estructura con IA</button>
@@ -726,7 +727,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
     let flashcardsDraft = (lec?.flashcards || []).map(f => ({ front: f.front || '', back: f.back || '' }));
 
     openModal(`
-      <h3 style="font-size:1.15rem;font-weight:900;margin-bottom:0.85rem">${lec ? 'Editar Lección, Materiales e IA' : 'Agregar Nueva Clase y Materiales'}</h3>
+      <h3 style="font-size:1.15rem;font-weight:900;margin-bottom:0.85rem">${lec ? (allowAI ? 'Editar Lección, Materiales e IA' : 'Editar Lección y Materiales') : 'Agregar Nueva Clase y Materiales'}</h3>
       <div class="form-group">
         <label>Semana Destino</label>
         <select class="form-control" id="lm-mod">
@@ -758,13 +759,15 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         <div id="lm-rec-list" style="display:flex;flex-direction:column;gap:0.45rem"></div>
       </div>
 
-      <div style="border:1px solid var(--border);border-radius:10px;padding:0.85rem;margin-bottom:0.9rem;background:var(--bg-page)">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem">
-          <strong style="font-size:0.86rem"><i class="ti ti-sparkles"></i> Guía de Estudio & Flashcards (<span id="lm-fc-count">${flashcardsDraft.length}</span> tarjetas)</strong>
-          <button type="button" class="btn btn-sm btn-secondary" id="btn-lm-ai-kit"><i class="ti ti-sparkles"></i> Generar con IA</button>
+      ${allowAI ? `
+        <div style="border:1px solid var(--border);border-radius:10px;padding:0.85rem;margin-bottom:0.9rem;background:var(--bg-page)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem">
+            <strong style="font-size:0.86rem"><i class="ti ti-sparkles"></i> Guía de Estudio & Flashcards (<span id="lm-fc-count">${flashcardsDraft.length}</span> tarjetas)</strong>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-lm-ai-kit"><i class="ti ti-sparkles"></i> Generar con IA</button>
+          </div>
+          <textarea class="form-control" id="lm-study-notes" rows="2" placeholder="Síntesis ejecutiva para estudio rápido del alumno...">${escapeHTML(lec?.studyNotes || '')}</textarea>
         </div>
-        <textarea class="form-control" id="lm-study-notes" rows="2" placeholder="Síntesis ejecutiva para estudio rápido del alumno...">${escapeHTML(lec?.studyNotes || '')}</textarea>
-      </div>
+      ` : ''}
 
       <button class="btn btn-primary" id="btn-lm-save" style="width:100%">Guardar Lección y Materiales</button>
     `, true);
@@ -831,15 +834,18 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
       reader.readAsDataURL(file);
     };
 
-    document.getElementById('btn-lm-ai-kit').onclick = async () => {
-      const lTitle = document.getElementById('lm-titulo').value.trim() || selectedCourse.titulo;
-      const lCont = document.getElementById('lm-cont').value.trim();
-      const kit = await generateLessonStudyKitAI({ courseTitle: selectedCourse.titulo, lessonTitle: lTitle, lessonContent: lCont });
-      document.getElementById('lm-study-notes').value = kit.studyNotes || '';
-      flashcardsDraft = kit.flashcards || [];
-      document.getElementById('lm-fc-count').textContent = String(flashcardsDraft.length);
-      showToast(`${flashcardsDraft.length} flashcards y síntesis generadas.`);
-    };
+    const btnAiKit = document.getElementById('btn-lm-ai-kit');
+    if (btnAiKit) {
+      btnAiKit.onclick = async () => {
+        const lTitle = document.getElementById('lm-titulo').value.trim() || selectedCourse.titulo;
+        const lCont = document.getElementById('lm-cont').value.trim();
+        const kit = await generateLessonStudyKitAI({ courseTitle: selectedCourse.titulo, lessonTitle: lTitle, lessonContent: lCont });
+        document.getElementById('lm-study-notes').value = kit.studyNotes || '';
+        flashcardsDraft = kit.flashcards || [];
+        document.getElementById('lm-fc-count').textContent = String(flashcardsDraft.length);
+        showToast(`${flashcardsDraft.length} flashcards y síntesis generadas.`);
+      };
+    }
 
     document.getElementById('btn-lm-save').onclick = async () => {
       try {
@@ -860,7 +866,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
           zoomUrl: isLive ? urlVal : '',
           contenido: document.getElementById('lm-cont').value,
           recursos: cleanedRecs,
-          studyNotes: document.getElementById('lm-study-notes').value.trim(),
+          studyNotes: document.getElementById('lm-study-notes')?.value?.trim() ?? (lec?.studyNotes || ''),
           flashcards: flashcardsDraft
         });
         closeModal();
@@ -872,7 +878,10 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
 
   const openEvaluationBuilderModal = (mod) => {
     const ev = mod.evaluacion || {};
-    let questionsDraft = (ev.preguntas || []).map(q => ({
+    const preservedLLM = !allowAI ? (ev.preguntas || []).filter(q => q.tipo === 'abierta_llm') : [];
+    let questionsDraft = (ev.preguntas || [])
+      .filter(q => allowAI || q.tipo !== 'abierta_llm')
+      .map(q => ({
       id: q.id || `q-${Date.now().toString(36)}`,
       tipo: q.tipo || 'opcion_multiple',
       bloom: q.bloom || 'Comprender',
@@ -891,7 +900,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
 
     const lessonCtx = (mod.lecciones || []).map(l => `${l.titulo}: ${l.contenido || ''}`).join(' | ');
     openModal(`
-      <h3 style="font-size:1.18rem;font-weight:900;margin-bottom:0.35rem"><i class="ti ti-clipboard-check"></i> Constructor de Evaluación & Preguntas LLM</h3>
+      <h3 style="font-size:1.18rem;font-weight:900;margin-bottom:0.35rem"><i class="ti ti-clipboard-check"></i> ${allowAI ? 'Constructor de Evaluación & Preguntas LLM' : 'Constructor de Evaluación'}</h3>
       <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.85rem">Módulo: <strong>${escapeHTML(mod.titulo)}</strong></p>
 
       <div class="form-group"><label>Título de la Evaluación *</label><input type="text" class="form-control" id="evb-titulo" value="${escapeHTML(ev.titulo || `Evaluación — ${mod.titulo}`)}"></div>
@@ -908,23 +917,25 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         </div>
       </div>
 
-      <div style="padding:0.8rem 0.95rem;border-radius:10px;background:var(--primary-soft);margin-bottom:0.85rem">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem">
-          <strong style="font-size:0.84rem"><i class="ti ti-sparkles"></i> Generador Automático de Preguntas (Bloom + Caso LLM)</strong>
-          <span id="evb-ai-badge" class="badge-pill badge-info">Listo</span>
+      ${allowAI ? `
+        <div style="padding:0.8rem 0.95rem;border-radius:10px;background:var(--primary-soft);margin-bottom:0.85rem">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem">
+            <strong style="font-size:0.84rem"><i class="ti ti-sparkles"></i> Generador Automático de Preguntas (Bloom + Caso LLM)</strong>
+            <span id="evb-ai-badge" class="badge-pill badge-info">Listo</span>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center">
+            <input type="text" class="form-control" id="evb-ai-ctx" style="flex:1;min-width:220px" value="${escapeHTML(lessonCtx || selectedCourse.titulo)}" placeholder="Tema o contenido técnico base...">
+            <label style="display:flex;align-items:center;gap:0.35rem;font-size:0.78rem;font-weight:700"><input type="checkbox" id="evb-ai-open" checked> Incluir caso LLM</label>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-evb-ai-gen"><i class="ti ti-sparkles"></i> Generar +4 Preguntas</button>
+          </div>
         </div>
-        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center">
-          <input type="text" class="form-control" id="evb-ai-ctx" style="flex:1;min-width:220px" value="${escapeHTML(lessonCtx || selectedCourse.titulo)}" placeholder="Tema o contenido técnico base...">
-          <label style="display:flex;align-items:center;gap:0.35rem;font-size:0.78rem;font-weight:700"><input type="checkbox" id="evb-ai-open" checked> Incluir caso LLM</label>
-          <button type="button" class="btn btn-sm btn-primary" id="btn-evb-ai-gen"><i class="ti ti-sparkles"></i> Generar +4 Preguntas</button>
-        </div>
-      </div>
+      ` : ''}
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.65rem">
         <strong style="font-size:0.88rem">Banco de Preguntas (<span id="evb-q-count">${questionsDraft.length}</span>)</strong>
         <div style="display:flex;gap:0.4rem">
           <button type="button" class="btn btn-sm btn-secondary" id="btn-evb-add-mc">+ Opción Múltiple</button>
-          <button type="button" class="btn btn-sm btn-secondary" id="btn-evb-add-open">+ Abierta (Rúbrica LLM)</button>
+          ${allowAI ? `<button type="button" class="btn btn-sm btn-secondary" id="btn-evb-add-open">+ Abierta (Rúbrica LLM)</button>` : ''}
         </div>
       </div>
 
@@ -1015,28 +1026,30 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
     };
     renderQuestions();
 
-    document.getElementById('btn-evb-ai-gen').onclick = async () => {
-      const btn = document.getElementById('btn-evb-ai-gen');
-      btn.disabled = true;
-      btn.innerHTML = `<i class="ti ti-loader"></i> Generando...`;
-      try {
-        syncQuestionsFromDOM();
-        const res = await generateQuestionsAI({
-          courseTitle: selectedCourse.titulo,
-          weekTitle: mod.titulo,
-          lessonContext: document.getElementById('evb-ai-ctx').value,
-          count: 4,
-          includeOpenLLM: document.getElementById('evb-ai-open').checked
-        });
-        questionsDraft = [...questionsDraft, ...(res.preguntas || [])];
-        document.getElementById('evb-ai-badge').textContent = String(res.source || '').endsWith('-live') ? `LLM Live (${res.source.replace('-live', '').toUpperCase()})` : 'Motor Experto IA';
-        renderQuestions();
-        showToast(`${(res.preguntas || []).length} preguntas generadas con IA.`);
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = `<i class="ti ti-sparkles"></i> Generar +4 Preguntas`;
-      }
-    };
+    const btnAiGen = document.getElementById('btn-evb-ai-gen');
+    if (btnAiGen) {
+      btnAiGen.onclick = async () => {
+        btnAiGen.disabled = true;
+        btnAiGen.innerHTML = `<i class="ti ti-loader"></i> Generando...`;
+        try {
+          syncQuestionsFromDOM();
+          const res = await generateQuestionsAI({
+            courseTitle: selectedCourse.titulo,
+            weekTitle: mod.titulo,
+            lessonContext: document.getElementById('evb-ai-ctx').value,
+            count: 4,
+            includeOpenLLM: document.getElementById('evb-ai-open').checked
+          });
+          questionsDraft = [...questionsDraft, ...(res.preguntas || [])];
+          document.getElementById('evb-ai-badge').textContent = String(res.source || '').endsWith('-live') ? `LLM Live (${res.source.replace('-live', '').toUpperCase()})` : 'Motor Experto IA';
+          renderQuestions();
+          showToast(`${(res.preguntas || []).length} preguntas generadas con IA.`);
+        } finally {
+          btnAiGen.disabled = false;
+          btnAiGen.innerHTML = `<i class="ti ti-sparkles"></i> Generar +4 Preguntas`;
+        }
+      };
+    }
 
     document.getElementById('btn-evb-add-mc').onclick = () => {
       syncQuestionsFromDOM();
@@ -1053,24 +1066,27 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
       renderQuestions();
     };
 
-    document.getElementById('btn-evb-add-open').onclick = () => {
-      syncQuestionsFromDOM();
-      questionsDraft.push({
-        id: `q-${Date.now().toString(36)}`,
-        tipo: 'abierta_llm',
-        bloom: 'Analizar / Evaluar',
-        contextScenario: '',
-        texto: '',
-        rubrica: ['Identifica causa raíz y riesgo principal', 'Propone acción correctiva o control jerárquico', 'Referencia normativa aplicable'],
-        palabrasClave: ['control', 'riesgo', 'norma', 'accion']
-      });
-      renderQuestions();
-    };
+    const btnAddOpen = document.getElementById('btn-evb-add-open');
+    if (btnAddOpen) {
+      btnAddOpen.onclick = () => {
+        syncQuestionsFromDOM();
+        questionsDraft.push({
+          id: `q-${Date.now().toString(36)}`,
+          tipo: 'abierta_llm',
+          bloom: 'Analizar / Evaluar',
+          contextScenario: '',
+          texto: '',
+          rubrica: ['Identifica causa raíz y riesgo principal', 'Propone acción correctiva o control jerárquico', 'Referencia normativa aplicable'],
+          palabrasClave: ['control', 'riesgo', 'norma', 'accion']
+        });
+        renderQuestions();
+      };
+    }
 
     document.getElementById('btn-evb-save').onclick = async () => {
       try {
         syncQuestionsFromDOM();
-        const validQ = questionsDraft.filter(q => q.texto.trim());
+        const validQ = [...questionsDraft.filter(q => q.texto.trim()), ...preservedLLM];
         await apiAction('course.saveEvaluation', {
           courseId: selectedCourse.id,
           moduloId: mod.id,
@@ -1084,7 +1100,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
           preguntas: validQ
         });
         closeModal();
-        showToast('Evaluación y preguntas LLM guardadas.');
+        showToast(allowAI ? 'Evaluación y preguntas LLM guardadas.' : 'Evaluación guardada.');
         refreshFn();
       } catch (_) {}
     };

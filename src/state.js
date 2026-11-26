@@ -46,6 +46,15 @@ export function escapeHTML(val) {
     .replace(/'/g, '&#39;');
 }
 
+export function hasAIAccess(user = appState.user, db = appState.db) {
+  if (!user) return false;
+  if (user.rol === 'master') return true;
+  if (user.aiEnabled !== undefined) return Boolean(user.aiEnabled);
+  if (user.habilitarIA === true) return true;
+  if (user.b2bId) return Boolean(db?.b2b?.[user.b2bId]?.habilitarIA === true);
+  return Boolean(db?.settings?.llm?.enableAIForB2C === true);
+}
+
 export function getCurrencyFactor(curr) {
   if (curr === 'USD') return 0.27;
   if (curr === 'EUR') return 0.25;

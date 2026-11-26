@@ -190,10 +190,12 @@ export function renderMasterConsoleView(root) {
                 ${c.habilitarCertificadosCIP ? `<span class="badge-pill badge-cip">Sello CIP</span>` : ''}
                 ${c.habilitarCursosPropios ? `<span class="badge-pill badge-info">Cursos In-House</span>` : ''}
                 ${c.habilitarWhiteLabel ? `<span class="badge-pill badge-ok">White-Label</span>` : ''}
+                ${c.habilitarIA ? `<span class="badge-pill badge-ok"><i class="ti ti-sparkles"></i> IA Activa</span>` : `<span class="badge-pill" style="background:var(--bg-subtle);color:var(--text-muted)">IA Inactiva</span>`}
               </div>
 
               <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:auto;padding-top:0.5rem;border-top:1px solid var(--border)">
                 <button class="btn btn-sm btn-primary" data-edit-comp="${escapeHTML(c.id)}" style="flex:1"><i class="ti ti-adjustments"></i> Configurar Licencia</button>
+                <button class="btn btn-sm ${c.habilitarIA ? 'btn-secondary' : 'btn-primary'}" data-toggle-comp-ia="${escapeHTML(c.id)}" data-next-ia="${c.habilitarIA ? '0' : '1'}"><i class="ti ti-sparkles"></i> ${c.habilitarIA ? 'Desactivar IA' : 'Activar IA'}</button>
                 ${adminUser ? `<button class="btn btn-sm btn-secondary" data-imp-email="${escapeHTML(adminUser.email)}" title="Supervisar portal de esta empresa"><i class="ti ti-eye"></i> Ver como Empresa</button>` : ''}
                 <button class="btn btn-sm ${c.status === 'suspendida' ? 'btn-primary' : 'btn-danger'}" data-toggle-susp="${escapeHTML(c.id)}" data-next="${c.status === 'suspendida' ? 'activa' : 'suspendida'}">
                   <i class="ti ${c.status === 'suspendida' ? 'ti-lock-open' : 'ti-ban'}"></i> ${c.status === 'suspendida' ? 'Reactivar' : 'Suspender'}
@@ -212,6 +214,18 @@ export function renderMasterConsoleView(root) {
           const deltaClients = Number(b.getAttribute('data-delta'));
           const res = await apiAction('master.quickLicenseAdjust', { b2bId, deltaClients });
           showToast(`Cupo actualizado: ${res.company.maxClients} clientes máximos para ${res.company.siglas}.`);
+          renderMasterConsoleView(root);
+        } catch (_) {}
+      };
+    });
+
+    body.querySelectorAll('[data-toggle-comp-ia]').forEach(b => {
+      b.onclick = async () => {
+        try {
+          const b2bId = b.getAttribute('data-toggle-comp-ia');
+          const habilitarIA = b.getAttribute('data-next-ia') === '1';
+          const res = await apiAction('master.quickLicenseAdjust', { b2bId, habilitarIA });
+          showToast(`Funciones de IA ${habilitarIA ? 'ACTIVADAS' : 'DESACTIVADAS'} para ${res.company.siglas}.`);
           renderMasterConsoleView(root);
         } catch (_) {}
       };
@@ -286,6 +300,7 @@ export function renderMasterConsoleView(root) {
           <label><input type="checkbox" id="f-vault" ${comp?.habilitarBovedaExterna !== false ? 'checked' : ''}> Habilitar Bóveda Diplomas Externos</label>
           <label><input type="checkbox" id="f-inhouse" ${comp?.habilitarCursosPropios ? 'checked' : ''}> Permitir crear Cursos Propios In-House</label>
           <label><input type="checkbox" id="f-wl" ${comp?.habilitarWhiteLabel !== false ? 'checked' : ''}> Habilitar Personalización White-Label</label>
+          <label><input type="checkbox" id="f-ia" ${comp?.habilitarIA ? 'checked' : ''}> Activar Funciones de IA (Tutor IA, Flashcards y Generador LLM)</label>
         </div>
 
         <div style="font-weight:800;font-size:0.8rem;margin-bottom:0.45rem">CURSOS DEL CATÁLOGO MAESTRO AUTORIZADOS</div>
@@ -321,6 +336,7 @@ export function renderMasterConsoleView(root) {
             habilitarBovedaExterna: document.getElementById('f-vault').checked,
             habilitarCursosPropios: document.getElementById('f-inhouse').checked,
             habilitarWhiteLabel: document.getElementById('f-wl').checked,
+            habilitarIA: document.getElementById('f-ia').checked,
             allowedCourses
           });
           closeModal();
@@ -431,6 +447,9 @@ export function renderMasterConsoleView(root) {
           </div>
           <span class="badge-pill ${llm.provider === 'expert-local' || !llm.apiKey ? 'badge-ok' : 'badge-info'}">${llm.provider === 'expert-local' || !llm.apiKey ? 'Motor Experto Activo (Cero Costo)' : `Live: ${escapeHTML(llm.provider.toUpperCase())}`}</span>
         </div>
+        <label style="display:flex;align-items:center;gap:0.55rem;margin-bottom:0.9rem;font-weight:700;font-size:0.84rem;padding:0.65rem 0.85rem;border-radius:8px;background:var(--bg-subtle)">
+          <input type="checkbox" id="llm-enable-b2c" ${llm.enableAIForB2C ? 'checked' : ''}> Activar funciones de IA globalmente para clientes independientes (B2C) — Por defecto desactivado (modo regular sin IA)
+        </label>
         <div class="form-grid-3">
           <div class="form-group"><label>Proveedor LLM</label>
             <select class="form-control" id="llm-provider">
@@ -485,7 +504,8 @@ export function renderMasterConsoleView(root) {
           llm: {
             provider: document.getElementById('llm-provider').value,
             model: document.getElementById('llm-model').value.trim() || 'gemini-2.5-flash',
-            apiKey: document.getElementById('llm-key').value.trim()
+            apiKey: document.getElementById('llm-key').value.trim(),
+            enableAIForB2C: document.getElementById('llm-enable-b2c').checked
           }
         });
         showToast('Motor de Inteligencia Artificial actualizado.');
@@ -670,18 +690,24 @@ export function renderMasterConsoleView(root) {
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Empresa B2B</th><th>Estado</th><th>Acciones Master</th></tr></thead>
+            <thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Empresa B2B</th><th>Estado</th><th>Acceso IA</th><th>Acciones Master</th></tr></thead>
             <tbody>
-              ${users.map(u => `
+              ${users.map(u => {
+                const compIA = u.b2bId ? Boolean(db.b2b[u.b2bId]?.habilitarIA) : Boolean(db.settings?.llm?.enableAIForB2C);
+                const effIA = u.rol === 'master' || Boolean(u.habilitarIA) || compIA;
+                const iaLabel = u.rol === 'master' ? 'Master' : (u.habilitarIA ? 'Activa (Propia)' : (compIA ? (u.b2bId ? 'Activa (Empresa)' : 'Activa (B2C)') : 'Sin IA'));
+                return `
                 <tr>
                   <td><strong>${escapeHTML(u.nombre)} ${escapeHTML(u.apellido)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">DNI: ${escapeHTML(u.dni || '-')}</div></td>
                   <td><code>${escapeHTML(u.email)}</code></td>
                   <td><span class="badge-pill ${u.rol === 'master' ? 'badge-warn' : (u.rol === 'empresa' ? 'badge-info' : 'badge-ok')}">${escapeHTML((u.rol || '').toUpperCase())}</span></td>
                   <td>${u.b2bId ? escapeHTML(db.b2b[u.b2bId]?.siglas || u.b2bId) : 'Independiente / Global'}</td>
                   <td><span class="badge-pill ${u.activo !== false ? 'badge-ok' : 'badge-err'}">${u.activo !== false ? 'ACTIVO' : 'BLOQUEADO'}</span></td>
+                  <td><span class="badge-pill ${effIA ? 'badge-ok' : 'badge-info'}" style="${effIA ? '' : 'background:var(--bg-subtle);color:var(--text-muted)'}">${iaLabel}</span></td>
                   <td>
-                    <div style="display:flex;gap:0.4rem;align-items:center">
+                    <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap">
                       ${u.rol !== 'master' ? `
+                        <button class="btn btn-sm ${u.habilitarIA ? 'btn-secondary' : 'btn-primary'}" data-toggle-u-ia="${escapeHTML(u.email)}" title="Activar o desactivar funciones de IA para este cliente"><i class="ti ti-sparkles"></i> ${u.habilitarIA ? 'Quitar IA' : 'Activar IA'}</button>
                         <button class="btn btn-sm btn-primary" data-enroll-u="${escapeHTML(u.email)}"><i class="ti ti-school"></i> Matricular</button>
                         <button class="btn btn-sm btn-secondary" data-imp-user="${escapeHTML(u.email)}"><i class="ti ti-eye"></i> Ver como usuario</button>
                         <button class="btn btn-sm ${u.activo !== false ? 'btn-danger' : 'btn-primary'}" data-toggle-u="${escapeHTML(u.email)}">${u.activo !== false ? 'Bloquear' : 'Activar'}</button>
@@ -689,7 +715,8 @@ export function renderMasterConsoleView(root) {
                     </div>
                   </td>
                 </tr>
-              `).join('')}
+              `;
+              }).join('')}
             </tbody>
           </table>
         </div>
@@ -716,6 +743,16 @@ export function renderMasterConsoleView(root) {
       </div>
     `;
 
+    body.querySelectorAll('[data-toggle-u-ia]').forEach(b => {
+      b.onclick = async () => {
+        try {
+          const email = b.getAttribute('data-toggle-u-ia');
+          const res = await apiAction('master.toggleUserAI', { email });
+          showToast(`Funciones de IA ${res.habilitarIA ? 'ACTIVADAS' : 'DESACTIVADAS'} para ${email}.`);
+          renderMasterConsoleView(root);
+        } catch (_) {}
+      };
+    });
     body.querySelectorAll('[data-enroll-u]').forEach(b => {
       b.onclick = () => {
         const email = b.getAttribute('data-enroll-u');

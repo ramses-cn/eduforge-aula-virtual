@@ -1,6 +1,6 @@
 // EduForge V6 — Nivel 3: Portal Clientes / Estudiantes (Dashboard, Mis Cursos, Aula Virtual Pro 3 Zonas, Mis Pedidos, Mis Certificados + Bóveda, Mi Perfil)
 import {
-  appState, apiAction, navigateTo, getCourseProgress, openModal, closeModal, showToast, escapeHTML
+  appState, apiAction, navigateTo, getCourseProgress, hasAIAccess, openModal, closeModal, showToast, escapeHTML
 } from './state.js';
 import { generateCertificatePDF, generateOrderInvoicePDF } from './pdf-generators.js';
 import {
@@ -178,7 +178,9 @@ export function renderClassroomProView(root) {
 
   const certObj = prog.certificateCode ? appState.db.certificates?.[prog.certificateCode] : null;
   const allowExams = !(user.b2b && user.b2b.habilitarExamenes === false);
+  const allowAI = hasAIAccess();
   if (!allowExams && appState.classroomTab === 'evals') appState.classroomTab = 'about';
+  if (!allowAI && appState.classroomTab === 'tutor') appState.classroomTab = 'about';
 
   root.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.15rem">
@@ -248,7 +250,7 @@ export function renderClassroomProView(root) {
             { id: 'about', label: 'Sobre el curso' },
             ...(allowExams ? [{ id: 'evals', label: 'Evaluaciones' }] : []),
             { id: 'materials', label: 'Materiales' },
-            { id: 'tutor', label: 'Tutor IA & Flashcards' },
+            ...(allowAI ? [{ id: 'tutor', label: 'Tutor IA & Flashcards' }] : []),
             { id: 'cert', label: 'Certificación' },
             { id: 'comments', label: 'Comentarios' },
             { id: 'notes', label: 'Mis Apuntes' }
@@ -358,10 +360,10 @@ export function renderClassroomProView(root) {
     renderClassroomProView(root);
   };
 
-  renderClassroomTabPanel(document.getElementById('cls-tab-panel'), course, activeLec, enr, certObj, root, allowExams);
+  renderClassroomTabPanel(document.getElementById('cls-tab-panel'), course, activeLec, enr, certObj, root, allowExams, allowAI);
 }
 
-function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams) {
+function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams, allowAI = false) {
   const tab = appState.classroomTab;
 
   if (tab === 'about') {
@@ -411,6 +413,10 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
   }
 
   if (tab === 'tutor') {
+    if (!allowAI) {
+      panel.innerHTML = `<p style="color:var(--text-muted)">Las herramientas de Inteligencia Artificial se encuentran desactivadas para tu cuenta. El Administrador Master puede habilitarlas cuando lo solicites.</p>`;
+      return;
+    }
     const kitKey = `${course.id}:${activeLec?.id || 'course'}`;
     const storedKit = (activeLec?.flashcards?.length || activeLec?.studyNotes)
       ? { studyNotes: activeLec.studyNotes, flashcards: activeLec.flashcards || [], source: 'curso' }
@@ -603,12 +609,19 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       }
       return h >>> 0;
     };
+    const rawQuestions = allowAI
+      ? (selectedEval.preguntas || [])
+      : (selectedEval.preguntas || []).filter(q => q.tipo !== 'abierta_llm');
+    const baseQuestions = rawQuestions.length > 0 ? rawQuestions : (selectedEval.preguntas || []);
     const questions = selectedEval.mezclarPreguntas
-      ? [...(selectedEval.preguntas || [])].sort((a, b) => {
+      ? [...baseQuestions].sort((a, b) => {
           const seed = `${appState.user?.email || ''}:${selectedEval.id}:${evState.attempts}`;
           return hashKey(`${seed}:${a.id}`) - hashKey(`${seed}:${b.id}`);
         })
-      : (selectedEval.preguntas || []);
+      : baseQuestions;
+    const visibleFeedback = Array.isArray(evState.lastFeedback)
+      ? (allowAI ? evState.lastFeedback : evState.lastFeedback.filter(fb => fb.tipo !== 'abierta_llm'))
+      : [];
 
     panel.innerHTML = `
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1rem">
@@ -629,17 +642,17 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         </div>
       </div>
 
-      ${Array.isArray(evState.lastFeedback) && evState.lastFeedback.length > 0 ? `
+      ${visibleFeedback.length > 0 ? `
         <div style="padding:0.95rem;border:1px solid var(--border);border-radius:12px;background:var(--bg-page);margin-bottom:1.1rem">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.65rem;flex-wrap:wrap;gap:0.5rem">
             <strong style="font-size:0.88rem"><i class="ti ti-report-analytics"></i> Retroalimentación del Último Intento</strong>
             <span style="font-size:0.75rem;color:var(--text-muted)">Cambios de pestaña registrados: ${evState.tabSwitches || 0}</span>
           </div>
           <div style="display:flex;flex-direction:column;gap:0.55rem">
-            ${evState.lastFeedback.map((fb, fIdx) => `
+            ${visibleFeedback.map((fb, fIdx) => `
               <div style="padding:0.65rem 0.85rem;border-radius:8px;border:1px solid var(--border);background:var(--bg-surface);font-size:0.8rem">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.25rem;flex-wrap:wrap">
-                  <strong>Pregunta ${fIdx + 1} (${fb.tipo === 'abierta_llm' ? 'Caso Abierto LLM' : 'Opción Múltiple'})</strong>
+                  <strong>Pregunta ${fIdx + 1} (${fb.tipo === 'abierta_llm' ? 'Caso Abierto LLM' : (fb.tipo === 'abierta_regular' ? 'Respuesta Abierta' : 'Opción Múltiple')})</strong>
                   <span class="badge-pill ${fb.passed ? 'badge-ok' : 'badge-err'}">${fb.score}/20 • ${escapeHTML(fb.source || 'eval')}</span>
                 </div>
                 ${fb.feedback ? `<div style="color:var(--text-secondary)">${escapeHTML(fb.feedback)}</div>` : ''}
@@ -658,14 +671,14 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         ${questions.map((q, idx) => `
           <div style="padding:1rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page)">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem">
-              <span class="badge-pill ${q.tipo === 'abierta_llm' ? 'badge-warn' : 'badge-info'}">${q.tipo === 'abierta_llm' ? 'Caso Abierto — Calificado por IA' : 'Opción Múltiple'}</span>
+              <span class="badge-pill ${q.tipo === 'abierta_llm' ? 'badge-warn' : 'badge-info'}">${q.tipo === 'abierta_llm' ? (allowAI ? 'Caso Abierto — Calificado por IA' : 'Pregunta Abierta de Análisis') : 'Opción Múltiple'}</span>
               ${q.bloom ? `<span class="badge-pill badge-ok">Bloom: ${escapeHTML(q.bloom)}</span>` : ''}
             </div>
             ${q.contextScenario ? `<div style="padding:0.55rem 0.75rem;border-left:3px solid var(--primary);background:var(--bg-surface);border-radius:6px;font-size:0.8rem;color:var(--text-secondary);margin-bottom:0.55rem"><strong>Caso Situacional:</strong> ${escapeHTML(q.contextScenario)}</div>` : ''}
             <div style="font-weight:800;margin-bottom:0.65rem">${idx + 1}. ${escapeHTML(q.texto)}</div>
             ${q.tipo === 'abierta_llm' ? `
               <textarea class="form-control" name="open_${escapeHTML(q.id)}" id="open_${escapeHTML(q.id)}" rows="4" required placeholder="Redacta tu análisis técnico, controles jerárquicos y sustento normativo..."></textarea>
-              ${Array.isArray(q.rubrica) && q.rubrica.length > 0 ? `
+              ${allowAI && Array.isArray(q.rubrica) && q.rubrica.length > 0 ? `
                 <div style="font-size:0.74rem;color:var(--text-muted);margin-top:0.45rem">
                   <strong>Rúbrica LLM evaluada:</strong> ${q.rubrica.map(r => escapeHTML(r)).join(' • ')}
                 </div>
@@ -683,7 +696,7 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
           </div>
         `).join('')}
         <button type="submit" id="btn-eval-submit" class="btn btn-primary" ${noAttemptsLeft ? 'disabled' : ''}>
-          <i class="ti ti-send"></i> ${noAttemptsLeft ? 'Intentos máximos alcanzados' : 'Enviar Evaluación y Calificar con IA'}
+          <i class="ti ti-send"></i> ${noAttemptsLeft ? 'Intentos máximos alcanzados' : (allowAI ? 'Enviar Evaluación y Calificar con IA' : 'Enviar Evaluación y Calificar')}
         </button>
       </form>
     `;
@@ -716,7 +729,7 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       e.preventDefault();
       const submitBtn = document.getElementById('btn-eval-submit');
       submitBtn.disabled = true;
-      submitBtn.innerHTML = `<i class="ti ti-loader"></i> Calificando con Motor IA...`;
+      submitBtn.innerHTML = `<i class="ti ti-loader"></i> ${allowAI ? 'Calificando con Motor IA...' : 'Calificando evaluación...'}`;
       try {
         const answers = {};
         const openResults = {};
@@ -724,14 +737,16 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
           if (q.tipo === 'abierta_llm') {
             const txt = document.getElementById(`open_${q.id}`)?.value || '';
             answers[q.id] = txt;
-            openResults[q.id] = await gradeOpenAnswerWithLLM({
-              questionText: q.texto,
-              contextScenario: q.contextScenario,
-              rubric: q.rubrica,
-              keywords: q.palabrasClave,
-              studentAnswer: txt,
-              courseTitle: course.titulo
-            });
+            if (allowAI) {
+              openResults[q.id] = await gradeOpenAnswerWithLLM({
+                questionText: q.texto,
+                contextScenario: q.contextScenario,
+                rubric: q.rubrica,
+                keywords: q.palabrasClave,
+                studentAnswer: txt,
+                courseTitle: course.titulo
+              });
+            }
           } else {
             const checked = panel.querySelector(`input[name="q_${q.id}"]:checked`);
             if (checked) answers[q.id] = checked.value;
@@ -748,7 +763,7 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         renderClassroomProView(root);
       } catch (_) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = `<i class="ti ti-send"></i> Enviar Evaluación y Calificar con IA`;
+        submitBtn.innerHTML = `<i class="ti ti-send"></i> ${allowAI ? 'Enviar Evaluación y Calificar con IA' : 'Enviar Evaluación y Calificar'}`;
       }
     };
     return;
