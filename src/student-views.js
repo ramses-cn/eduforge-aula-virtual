@@ -577,8 +577,19 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
     const evState = enr.evals?.[selectedEval.id] || { attempts: 0, bestScore: null, passed: false };
     const noAttemptsLeft = evState.attempts >= selectedEval.intentosMaximos;
     const durMin = Number(selectedEval.duracionMinutos || 25);
+    const hashKey = (str) => {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    };
     const questions = selectedEval.mezclarPreguntas
-      ? [...(selectedEval.preguntas || [])].sort((a, b) => a.id.localeCompare(b.id))
+      ? [...(selectedEval.preguntas || [])].sort((a, b) => {
+          const seed = `${appState.user?.email || ''}:${selectedEval.id}:${evState.attempts}`;
+          return hashKey(`${seed}:${a.id}`) - hashKey(`${seed}:${b.id}`);
+        })
       : (selectedEval.preguntas || []);
 
     panel.innerHTML = `

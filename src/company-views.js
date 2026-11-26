@@ -638,7 +638,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
           prev.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem">
               <strong>Sílabo generado (${draftModulos.length} semanas)</strong>
-              <span class="badge-pill badge-ok">${res.source === 'llm-live' ? 'LLM Live' : 'Motor Experto IA'}</span>
+              <span class="badge-pill badge-ok">${String(res.source || '').endsWith('-live') ? `LLM Live (${res.source.replace('-live', '').toUpperCase()})` : 'Motor Experto IA'}</span>
             </div>
             ${draftModulos.map(m => `<div style="margin-bottom:0.25rem">• <strong>${escapeHTML(m.titulo)}</strong> (${(m.lecciones || []).length} clases)</div>`).join('')}
           `;
@@ -676,7 +676,8 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
           descripcion: document.getElementById('cm-desc').value,
           modulos: draftModulos || undefined
         });
-        if (r?.course?.id) appState.selectedCourseId = r.course.id;
+        const newCid = r?.course?.id || r?.courseId;
+        if (newCid) appState.selectedCourseId = newCid;
         closeModal();
         showToast('Programa guardado correctamente.');
         refreshFn();
@@ -1026,7 +1027,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
           includeOpenLLM: document.getElementById('evb-ai-open').checked
         });
         questionsDraft = [...questionsDraft, ...(res.preguntas || [])];
-        document.getElementById('evb-ai-badge').textContent = res.source === 'llm-live' ? 'LLM Live' : 'Motor Experto IA';
+        document.getElementById('evb-ai-badge').textContent = String(res.source || '').endsWith('-live') ? `LLM Live (${res.source.replace('-live', '').toUpperCase()})` : 'Motor Experto IA';
         renderQuestions();
         showToast(`${(res.preguntas || []).length} preguntas generadas con IA.`);
       } finally {
@@ -1110,7 +1111,8 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
     btnDuplicate.onclick = async () => {
       try {
         const res = await apiAction('course.duplicate', { courseId: selectedCourse.id });
-        if (res?.course?.id) appState.selectedCourseId = res.course.id;
+        const newCid = res?.course?.id || res?.courseId;
+        if (newCid) appState.selectedCourseId = newCid;
         showToast('Curso duplicado correctamente.');
         refreshFn();
       } catch (_) {}

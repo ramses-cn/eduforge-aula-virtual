@@ -1,4 +1,4 @@
-﻿# EduForge Enterprise V5 — Local Persistence & Static Web Server (PowerShell)
+﻿# EduForge Enterprise V6 — Local Persistence & Static Web Server (PowerShell)
 
 $port = 3000
 Set-Location $PSScriptRoot
@@ -32,7 +32,7 @@ $listener.Prefixes.Add("http://localhost:$port/")
 try {
     $listener.Start()
     Write-Host "=============================================" -ForegroundColor Green
-    Write-Host "EduForge Enterprise V5 Server -> http://localhost:$port" -ForegroundColor Cyan
+    Write-Host "EduForge Enterprise V6 Server -> http://localhost:$port" -ForegroundColor Cyan
     Write-Host "Database: $dbFile"
     Write-Host "=============================================" -ForegroundColor Green
 } catch {
@@ -61,7 +61,7 @@ while ($listener.IsListening) {
         $path = $request.Url.LocalPath
 
         if ($path -eq "/api/health") {
-            Send-JSONObj $response @{ ok = $true; version = "5.0.0"; mode = "local-disk" }
+            Send-JSONObj $response @{ ok = $true; version = "6.0.0"; mode = "local-disk" }
             $response.Close()
             continue
         }

@@ -1,9 +1,9 @@
-// EduForge Enterprise V5 — Unified Business Logic & Persistence Engine
+// EduForge Enterprise V6 — Unified Business Logic & Persistence Engine
 // Works identically against local disk (/api/db on server.ps1) and Cloud/Vite/Lovable (database.json + localStorage)
 
 (function () {
   const originalFetch = window.fetch.bind(window);
-  const STORAGE_KEY = 'eduforge_v5_cloud_db';
+  const STORAGE_KEY = 'eduforge_v6_cloud_db';
   const SESSION_EMAIL_KEY = 'eduforge_v5_email';
   const IMPERSONATE_EMAIL_KEY = 'eduforge_v5_impersonate';
 
@@ -657,6 +657,7 @@
       const titulo = (payload.titulo || '').trim();
       if (!titulo) return jsonRes({ error: 'El título del curso es obligatorio.' }, 400);
 
+      let savedCourse = null;
       if (payload.id) {
         const idx = db.courses.findIndex(c => c.id === payload.id);
         if (idx === -1) return jsonRes({ error: 'Curso no encontrado.' }, 404);
@@ -690,6 +691,7 @@
             apellido: payload.profesorApellido || targetCourse.profesor.apellido
           }
         };
+        savedCourse = db.courses[idx];
       } else {
         if (activeUser.rol === 'empresa') {
           const comp = db.b2b[activeUser.b2bId];
@@ -722,7 +724,7 @@
             }))
           : [{ id: `mod-${Date.now()}`, titulo: 'SEMANA 01: Fundamentos del Programa', orden: 0, lecciones: [], evaluacion: null }];
 
-        db.courses.unshift({
+        const newCourse = {
           id: newId,
           codigo: (payload.codigo || titulo.slice(0, 3)).toUpperCase(),
           slug: titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
@@ -750,7 +752,9 @@
           asesorUrl: payload.asesorUrl || 'https://wa.me/51901931739',
           brochure: payload.brochure || '#',
           modulos: initialModules
-        });
+        };
+        db.courses.unshift(newCourse);
+        savedCourse = newCourse;
         if (ownerB2B && db.b2b[ownerB2B]) {
           db.b2b[ownerB2B].allowedCourses = db.b2b[ownerB2B].allowedCourses || [];
           db.b2b[ownerB2B].allowedCourses.push(newId);
@@ -758,7 +762,7 @@
       }
       addAudit(db, activeUser.email, activeUser.rol, 'Gestión de Catálogo', `Guardó curso: ${titulo}.`);
       await persistDB(db);
-      return jsonRes({ success: true });
+      return jsonRes({ success: true, course: savedCourse, courseId: savedCourse?.id });
     }
 
     if (type === 'course.delete') {
@@ -781,21 +785,37 @@
       if (!['master', 'empresa'].includes(activeUser.rol)) return jsonRes({ error: 'Sin permisos.' }, 403);
       const orig = db.courses.find(c => c.id === payload.courseId);
       if (!orig) return jsonRes({ error: 'Curso no encontrado.' }, 404);
+      if (activeUser.rol === 'empresa') {
+        const comp = db.b2b[activeUser.b2bId];
+        if (!comp || !comp.habilitarCursosPropios) {
+          return jsonRes({ error: 'Tu plan actual no incluye creación de cursos propios In-House.' }, 403);
+        }
+        const ownCount = db.courses.filter(c => c.ownerB2B === activeUser.b2bId).length;
+        if (ownCount >= comp.maxCourses) {
+          return jsonRes({ error: `Has alcanzado el límite de ${comp.maxCourses} cursos propios de tu licencia.` }, 403);
+        }
+      }
       const clone = JSON.parse(JSON.stringify(orig));
       clone.id = `c-${Date.now()}`;
       clone.titulo = `${orig.titulo} (Copia)`;
       clone.ownerB2B = activeUser.rol === 'master' ? orig.ownerB2B : activeUser.b2bId;
       db.courses.unshift(clone);
+      if (clone.ownerB2B && db.b2b[clone.ownerB2B]) {
+        db.b2b[clone.ownerB2B].allowedCourses = db.b2b[clone.ownerB2B].allowedCourses || [];
+        if (!db.b2b[clone.ownerB2B].allowedCourses.includes(clone.id)) {
+          db.b2b[clone.ownerB2B].allowedCourses.push(clone.id);
+        }
+      }
       addAudit(db, activeUser.email, activeUser.rol, 'Duplicación de Curso', `Duplicó ${orig.titulo}.`);
       await persistDB(db);
-      return jsonRes({ success: true, courseId: clone.id });
+      return jsonRes({ success: true, course: clone, courseId: clone.id });
     }
 
     if (type === 'course.saveModule') {
       if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
       const course = db.courses.find(c => c.id === payload.courseId);
       if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
-      if (activeUser.rol !== 'master' && course.ownerB2B && course.ownerB2B !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && course.ownerB2B !== activeUser.b2bId) {
         return jsonRes({ error: 'Sin permisos sobre este curso.' }, 403);
       }
       if (payload.action === 'delete') {
@@ -824,7 +844,7 @@
       if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
       const course = db.courses.find(c => c.id === payload.courseId);
       if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
-      if (activeUser.rol !== 'master' && course.ownerB2B && course.ownerB2B !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && course.ownerB2B !== activeUser.b2bId) {
         return jsonRes({ error: 'Sin permisos sobre este curso.' }, 403);
       }
       const modTitle = (payload.titulo || '').trim();
@@ -844,7 +864,7 @@
       if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
       const course = db.courses.find(c => c.id === payload.courseId);
       if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
-      if (activeUser.rol !== 'master' && course.ownerB2B && course.ownerB2B !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && course.ownerB2B !== activeUser.b2bId) {
         return jsonRes({ error: 'Sin permisos sobre este programa.' }, 403);
       }
       const action = payload.action || 'add';
@@ -920,7 +940,7 @@
       if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
       const course = db.courses.find(c => c.id === payload.courseId);
       if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
-      if (activeUser.rol !== 'master' && course.ownerB2B && course.ownerB2B !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && course.ownerB2B !== activeUser.b2bId) {
         return jsonRes({ error: 'Sin permisos sobre este programa.' }, 403);
       }
       const mod = (course.modulos || []).find(m => m.id === payload.moduloId);

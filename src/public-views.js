@@ -140,10 +140,15 @@ export function renderPublicCatalogView(root) {
                 <div style="display:flex;gap:0.4rem">
                   ${prog.enrolled
                     ? `<button class="btn btn-sm btn-primary" data-enter-course="${escapeHTML(c.id)}"><i class="ti ti-player-play"></i> Ir al Aula</button>`
-                    : `
-                      <button class="btn btn-sm btn-secondary" data-open-detail="${escapeHTML(c.id)}">Ver Detalle</button>
-                      <button class="btn btn-sm btn-primary" data-buy-now="${escapeHTML(c.id)}"><i class="ti ti-shopping-cart-plus"></i> Matricularme</button>
-                    `
+                    : c.convocatoria === 'cerrada'
+                      ? `
+                        <button class="btn btn-sm btn-secondary" data-open-detail="${escapeHTML(c.id)}">Ver Detalle</button>
+                        <button class="btn btn-sm btn-secondary" disabled title="Convocatoria cerrada"><i class="ti ti-lock"></i> Cerrada</button>
+                      `
+                      : `
+                        <button class="btn btn-sm btn-secondary" data-open-detail="${escapeHTML(c.id)}">Ver Detalle</button>
+                        <button class="btn btn-sm btn-primary" data-buy-now="${escapeHTML(c.id)}"><i class="ti ti-shopping-cart-plus"></i> Matricularme</button>
+                      `
                   }
                 </div>
               </div>
@@ -220,7 +225,7 @@ export function renderCourseDetailView(root) {
 
         <div>
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem">
-            <span class="badge-pill" style="background:rgba(16,185,129,0.28);color:#a7f3d0">● Convocatoria ${escapeHTML((course.convocatoria || 'abierta').toUpperCase())}</span>
+            <span class="badge-pill" style="${course.convocatoria === 'cerrada' ? 'background:rgba(239,68,68,0.28);color:#fecaca' : 'background:rgba(16,185,129,0.28);color:#a7f3d0'}">● ${course.convocatoria === 'cerrada' ? 'INSCRIPCIONES CERRADAS' : 'Convocatoria ABIERTA'}</span>
             <span class="badge-pill" style="background:rgba(255,255,255,0.14);color:#fff">${escapeHTML(course.modalidad)}</span>
             ${course.acreditacionCIP ? `<span class="badge-pill" style="background:#dc2626;color:#fff">Acreditación CIP</span>` : ''}
           </div>
@@ -244,10 +249,12 @@ export function renderCourseDetailView(root) {
           <div style="display:flex;gap:0.75rem;flex-wrap:wrap">
             ${prog.enrolled
               ? `<button class="btn btn-lg btn-lime" id="btn-detail-enter"><i class="ti ti-player-play"></i> Continuar en el Aula Virtual (${prog.pct}%)</button>`
-              : `
-                <button class="btn btn-lg btn-lime" id="btn-detail-enroll"><i class="ti ti-bolt"></i> Matricularme Ahora (${priceObj.label})</button>
-                <button class="btn btn-lg btn-secondary" id="btn-detail-cart" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.25)"><i class="ti ti-shopping-cart"></i> Añadir al Carrito</button>
-              `
+              : course.convocatoria === 'cerrada'
+                ? `<button class="btn btn-lg btn-secondary" disabled style="opacity:0.75;color:#fff;border-color:rgba(255,255,255,0.25)"><i class="ti ti-lock"></i> Inscripciones Cerradas</button>`
+                : `
+                  <button class="btn btn-lg btn-lime" id="btn-detail-enroll"><i class="ti ti-bolt"></i> Matricularme Ahora (${priceObj.label})</button>
+                  <button class="btn btn-lg btn-secondary" id="btn-detail-cart" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.25)"><i class="ti ti-shopping-cart"></i> Añadir al Carrito</button>
+                `
             }
             ${course.brochure && course.brochure !== '#' ? `<a href="${escapeHTML(course.brochure)}" target="_blank" class="btn btn-lg btn-secondary" style="background:transparent;color:#fff;border-color:rgba(255,255,255,0.25)"><i class="ti ti-file-type-pdf"></i> Brochure PDF</a>` : ''}
           </div>

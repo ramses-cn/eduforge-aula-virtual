@@ -1,4 +1,4 @@
-// EduForge V5 — Official PDF Generators (CIP Certificates, Order Invoices, B2B Proposals & Compliance Reports)
+// EduForge V6 — Official PDF Generators (CIP Certificates + QR, Order Invoices, B2B Proposals & Compliance Reports)
 import { showToast } from './state.js';
 
 function getJsPDF() {
@@ -79,45 +79,49 @@ export function generateCertificatePDF(cert) {
   doc.setLineWidth(0.4);
 
   if (hasDecano) {
-    doc.line(30, 166, 92, 166);
-    doc.line(117, 166, 180, 166);
-    doc.line(205, 166, 267, 166);
+    doc.line(22, 164, 78, 164);
+    doc.line(92, 164, 148, 164);
+    doc.line(162, 164, 218, 164);
 
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    doc.text(cert.gerente || 'Gerencia General', 50, 170, { align: 'center' });
+    doc.text(cert.directora || 'Dirección Académica', 120, 170, { align: 'center' });
+    doc.text(cert.decano, 190, 170, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Gerente General', 50, 175, { align: 'center' });
+    doc.text('Directora Académica', 120, 175, { align: 'center' });
+    doc.text('Decano CIP - Convenio Institucional', 190, 175, { align: 'center' });
+  } else {
+    doc.line(38, 164, 108, 164);
+    doc.line(130, 164, 200, 164);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
-    doc.setTextColor(15, 23, 42);
-    doc.text(cert.gerente || 'Gerencia General', 61, 172, { align: 'center' });
-    doc.text(cert.directora || 'Dirección Académica', 148.5, 172, { align: 'center' });
-    doc.text(cert.decano, 236, 172, { align: 'center' });
-
+    doc.text(cert.gerente || 'Gerencia General', 73, 170, { align: 'center' });
+    doc.text(cert.directora || 'Dirección Académica', 165, 170, { align: 'center' });
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(100, 116, 139);
-    doc.text('Gerente General', 61, 177, { align: 'center' });
-    doc.text('Directora Académica', 148.5, 177, { align: 'center' });
-    doc.text('Decano CIP - Convenio Institucional', 236, 177, { align: 'center' });
-  } else {
-    doc.line(55, 166, 125, 166);
-    doc.line(172, 166, 242, 166);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text(cert.gerente || 'Gerencia General', 90, 172, { align: 'center' });
-    doc.text(cert.directora || 'Dirección Académica', 207, 172, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.text('Gerente General', 90, 177, { align: 'center' });
-    doc.text('Dirección Académica / Corporativa', 207, 177, { align: 'center' });
+    doc.setFontSize(8.2);
+    doc.text('Gerente General', 73, 175, { align: 'center' });
+    doc.text('Dirección Académica / Corporativa', 165, 175, { align: 'center' });
   }
 
   doc.setFont('courier', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(6, 95, 70);
-  doc.text(`CÓDIGO DE VERIFICACIÓN: ${cert.code}`, 248, 191, { align: 'right' });
+  doc.text(`CÓDIGO DE VERIFICACIÓN: ${cert.code}`, 242, 191, { align: 'right' });
   doc.setTextColor(100, 116, 139);
   doc.text(cert.hash || '', 19, 191, { align: 'left' });
 
-  // Deterministic Visual QR Verification Matrix (bottom right)
-  drawQRMatrix(doc, 254, 166, 26, cert.code || 'EDUFORGE');
+  // Deterministic Visual QR Verification Matrix (right margin clear of signatures)
+  drawQRMatrix(doc, 248, 152, 24, cert.code || 'EDUFORGE');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.setTextColor(6, 95, 70);
+  doc.text('VERIFICACIÓN QR', 260, 180, { align: 'center' });
 
   doc.save(`Certificado_${cert.code}.pdf`);
 }
