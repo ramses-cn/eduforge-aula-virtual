@@ -1,6 +1,6 @@
 // EduForge V6 — Nivel 3: Portal Clientes / Estudiantes (Dashboard, Mis Cursos, Aula Virtual Pro 3 Zonas, Mis Pedidos, Mis Certificados + Bóveda, Mi Perfil)
 import {
-  appState, apiAction, navigateTo, getCourseProgress, hasAIAccess, openModal, closeModal, showToast, escapeHTML
+  appState, apiAction, navigateTo, getCourseProgress, hasAIAccess, getCertValidity, getCourseRatingStats, openModal, closeModal, showToast, escapeHTML
 } from './state.js';
 import { generateCertificatePDF, generateOrderInvoicePDF } from './pdf-generators.js';
 import {
@@ -250,6 +250,7 @@ export function renderClassroomProView(root) {
             { id: 'about', label: 'Sobre el curso' },
             ...(allowExams ? [{ id: 'evals', label: 'Evaluaciones' }] : []),
             { id: 'materials', label: 'Materiales' },
+            { id: 'submissions', label: 'Entregas' },
             ...(allowAI ? [{ id: 'tutor', label: 'Tutor IA & Flashcards' }] : []),
             { id: 'cert', label: 'Certificación' },
             { id: 'comments', label: 'Comentarios' },
@@ -412,6 +413,101 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
     return;
   }
 
+  if (tab === 'submissions') {
+    const email = appState.user?.email || '';
+    const mySubs = (appState.db?.submissions || []).filter(s => s.courseId === course.id && s.studentEmail === email);
+    const lessons = (course.modulos || []).flatMap(m => m.lecciones || []);
+    panel.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:1.15rem">
+        <div>
+          <h4 style="font-weight:900;margin-bottom:0.35rem"><i class="ti ti-file-upload"></i> Enviar Trabajo Práctico / Taller</h4>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem">Sube tu matriz o informe (hasta 1.5 MB) o comparte un enlace Drive para revisión y calificación del docente.</p>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label>Lección / Actividad</label>
+              <select class="form-control" id="sub-lesson">
+                ${lessons.map(l => `<option value="${escapeHTML(l.id)}" ${activeLec?.id === l.id ? 'selected' : ''}>${escapeHTML(l.titulo)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Adjuntar Archivo Local (Opcional, máx. 1.5 MB)</label>
+              <input type="file" class="form-control" id="sub-file-input">
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label>Nombre del Entregable *</label>
+              <input type="text" class="form-control" id="sub-name" placeholder="Ej: Informe_IPERC_Equipo.xlsx">
+            </div>
+            <div class="form-group">
+              <label>URL de Drive / Enlace o Archivo Cargado *</label>
+              <input type="text" class="form-control" id="sub-url" placeholder="https://drive.google.com/...">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Notas / Comentario para el Docente</label>
+            <textarea class="form-control" id="sub-notes" rows="2" placeholder="Describe brevemente tu trabajo o área evaluada..."></textarea>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-sub-send"><i class="ti ti-send"></i> Enviar Entrega a Revisión</button>
+        </div>
+
+        <div style="border-top:1px solid var(--border);padding-top:1rem">
+          <h4 style="font-weight:800;margin-bottom:0.65rem">Historial de Entregas en este Curso (${mySubs.length})</h4>
+          ${mySubs.length === 0 ? `<p style="font-size:0.82rem;color:var(--text-muted)">Aún no has enviado trabajos prácticos en este curso.</p>` : `
+            <div style="display:flex;flex-direction:column;gap:0.55rem">
+              ${mySubs.map(s => {
+                const isData = String(s.fileUrl || '').startsWith('data:');
+                const graded = s.status === 'calificado';
+                return `
+                  <div style="padding:0.85rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page)">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.3rem">
+                      <strong style="font-size:0.86rem">${escapeHTML(s.fileName)}</strong>
+                      <span class="badge-pill ${graded ? 'badge-ok' : 'badge-warn'}">${graded ? `Calificado: ${s.grade}/20` : 'Pendiente de revisión'}</span>
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.35rem">${escapeHTML(s.lessonTitle || '')} • Enviado: ${escapeHTML(s.submittedAt)}</div>
+                    ${s.notes ? `<div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:0.35rem">${escapeHTML(s.notes)}</div>` : ''}
+                    ${graded && s.teacherFeedback ? `<div style="padding:0.55rem 0.75rem;border-left:3px solid var(--primary);background:var(--bg-surface);border-radius:6px;font-size:0.79rem;margin-bottom:0.35rem"><strong>Feedback Docente:</strong> ${escapeHTML(s.teacherFeedback)}</div>` : ''}
+                    <a href="${escapeHTML(s.fileUrl)}" ${isData ? `download="${escapeHTML(s.fileName)}"` : 'target="_blank"'} class="btn btn-sm btn-secondary"><i class="ti ti-external-link"></i> Ver / Descargar Archivo</a>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+
+    document.getElementById('sub-file-input').onchange = (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      if (f.size > 1.5 * 1024 * 1024) {
+        showToast('El archivo excede 1.5 MB; usa enlace Drive/URL.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('sub-name').value = f.name;
+        document.getElementById('sub-url').value = String(reader.result || '');
+        showToast(`Archivo "${f.name}" adjuntado.`);
+      };
+      reader.readAsDataURL(f);
+    };
+    document.getElementById('btn-sub-send').onclick = async () => {
+      try {
+        await apiAction('student.submitAssignment', {
+          courseId: course.id,
+          lessonId: document.getElementById('sub-lesson').value,
+          fileName: document.getElementById('sub-name').value,
+          fileUrl: document.getElementById('sub-url').value,
+          notes: document.getElementById('sub-notes').value
+        });
+        showToast('Trabajo enviado correctamente para revisión docente.');
+        renderClassroomProView(root);
+      } catch (_) {}
+    };
+    return;
+  }
+
   if (tab === 'tutor') {
     if (!allowAI) {
       panel.innerHTML = `<p style="color:var(--text-muted)">Las herramientas de Inteligencia Artificial se encuentran desactivadas para tu cuenta. El Administrador Master puede habilitarlas cuando lo solicites.</p>`;
@@ -542,14 +638,17 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       return;
     }
     if (certObj && certObj.estado === 'vigente') {
+      const val = getCertValidity(certObj);
+      const myRev = (appState.db?.reviews || []).find(r => r.courseId === course.id && r.email === appState.user?.email);
+      let draftRating = myRev ? Number(myRev.rating) : 5;
       panel.innerHTML = `
-        <div style="border:2px solid #10b981;border-radius:14px;padding:1.35rem;background:var(--primary-soft)">
+        <div style="border:2px solid #10b981;border-radius:14px;padding:1.35rem;background:var(--primary-soft);margin-bottom:1.15rem">
           <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:0.85rem;margin-bottom:1rem;border-bottom:1px solid rgba(5,150,105,0.2)">
             <div>
               <div style="font-weight:800;font-size:0.92rem">Tu Certificado Oficial</div>
-              <div style="font-size:0.76rem;color:var(--text-secondary)">Certificado de finalización acreditado obtenido</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary)">Certificado de finalización acreditado obtenido${certObj.fechaVencimiento ? ` • Válido hasta: ${escapeHTML(certObj.fechaVencimiento)}` : ''}</div>
             </div>
-            <span class="badge-pill badge-ok">✓ Obtenido</span>
+            <span class="badge-pill ${val.badgeClass}">${escapeHTML(val.label)}</span>
           </div>
           <div style="display:flex;align-items:center;gap:1.15rem;flex-wrap:wrap">
             <div style="width:58px;height:58px;border-radius:14px;background:#dc2626;color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.85rem;flex-shrink:0">
@@ -559,12 +658,46 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
               <div style="font-weight:900;color:#dc2626;font-size:0.98rem">¡Felicidades! — ${escapeHTML(certObj.acreditacion)}</div>
               <div style="font-size:0.83rem;color:var(--text-secondary)">${escapeHTML(certObj.estudiante)} (DNI: ${escapeHTML(certObj.dni)}) — Emitido el ${escapeHTML(certObj.fecha)} (${certObj.horas} horas)</div>
               <div style="font-family:monospace;font-size:0.78rem;font-weight:800;color:var(--primary);margin-top:0.25rem">${escapeHTML(certObj.code)}</div>
-              <button class="btn btn-sm btn-danger" id="btn-cls-dl-cert" style="margin-top:0.65rem"><i class="ti ti-download"></i> Descargar PDF</button>
+              <button class="btn btn-sm btn-danger" id="btn-cls-dl-cert" style="margin-top:0.65rem"><i class="ti ti-download"></i> Descargar PDF (con QR)</button>
             </div>
+          </div>
+        </div>
+
+        <div style="padding:1rem;border:1px solid var(--border);border-radius:12px;background:var(--bg-page)">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.55rem">
+            <h4 style="font-weight:800;font-size:0.92rem"><i class="ti ti-star"></i> Califica este Programa (Encuesta NPS)</h4>
+            ${myRev ? `<span class="badge-pill badge-ok">Tu valoración: ${myRev.rating}/5 ★</span>` : ''}
+          </div>
+          <div style="display:flex;gap:0.35rem;margin-bottom:0.65rem" id="nps-stars-row">
+            ${[1, 2, 3, 4, 5].map(st => `<button type="button" class="btn btn-sm ${st <= draftRating ? 'btn-primary' : 'btn-secondary'}" data-nps-star="${st}">${st} ★</button>`).join('')}
+          </div>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+            <input type="text" class="form-control" id="nps-comment" style="flex:1;min-width:220px" value="${escapeHTML(myRev?.comment || '')}" placeholder="Comparte brevemente tu experiencia con el curso y el docente...">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-nps-send"><i class="ti ti-send"></i> ${myRev ? 'Actualizar Valoración' : 'Enviar Valoración'}</button>
           </div>
         </div>
       `;
       document.getElementById('btn-cls-dl-cert').onclick = () => generateCertificatePDF(certObj);
+      panel.querySelectorAll('[data-nps-star]').forEach(b => {
+        b.onclick = () => {
+          draftRating = Number(b.getAttribute('data-nps-star'));
+          panel.querySelectorAll('[data-nps-star]').forEach(sb => {
+            const valN = Number(sb.getAttribute('data-nps-star'));
+            sb.className = `btn btn-sm ${valN <= draftRating ? 'btn-primary' : 'btn-secondary'}`;
+          });
+        };
+      });
+      document.getElementById('btn-nps-send').onclick = async () => {
+        try {
+          await apiAction('student.submitReview', {
+            courseId: course.id,
+            rating: draftRating,
+            comment: document.getElementById('nps-comment').value
+          });
+          showToast(`¡Gracias! Valoración de ${draftRating}/5 ★ registrada.`);
+          renderClassroomProView(root);
+        } catch (_) {}
+      };
     } else {
       const evals = (course.modulos || []).map(m => m.evaluacion).filter(Boolean);
       panel.innerHTML = `
@@ -934,17 +1067,17 @@ export function renderMyCertificatesView(root) {
     <div class="courses-grid" style="margin-bottom:2rem">
       ${filteredOfficial.map(cert => {
         const course = appState.db.courses.find(c => c.id === cert.cursoId);
-        const est = (cert.estado || 'vigente').toUpperCase();
+        const val = getCertValidity(cert);
         return `
           <div class="course-card">
             <div class="course-thumb" style="height:130px;background-image:url('${escapeHTML(course?.miniatura || 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&q=80&w=700')}')">
               <div style="position:absolute;top:0.7rem;right:0.7rem">
-                <span class="badge-pill ${cert.estado === 'vigente' ? 'badge-ok' : 'badge-err'}">${est}</span>
+                <span class="badge-pill ${val.badgeClass}">${escapeHTML(val.label)}</span>
               </div>
             </div>
             <div class="course-card-body">
               <h3 style="font-size:0.96rem;font-weight:800">${escapeHTML(cert.curso)}</h3>
-              <div class="course-card-meta"><span><i class="ti ti-calendar"></i> Emitido el ${escapeHTML(cert.fecha)}</span></div>
+              <div class="course-card-meta"><span><i class="ti ti-calendar"></i> Emitido: ${escapeHTML(cert.fecha)}${cert.fechaVencimiento ? ` • Vence: ${escapeHTML(cert.fechaVencimiento)}` : ''}</span></div>
               <div class="course-card-meta"><span><i class="ti ti-clock"></i> ${cert.horas || 150} horas académicas • Nota: ${cert.nota}/20</span></div>
               <div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg-subtle);padding:0.45rem 0.65rem;border-radius:7px;margin-top:0.35rem">
                 <code style="font-size:0.72rem;font-weight:800;color:var(--primary)">${escapeHTML(cert.code)}</code>

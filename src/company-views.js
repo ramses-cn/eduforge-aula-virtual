@@ -1,6 +1,7 @@
-// EduForge V6 — Nivel 2: Portal Cuentas Empresas (RR.HH. / Administración Corporativa B2B + Colaboradores / Instructores)
+// EduForge V7 — Nivel 2: Portal Cuentas Empresas (RR.HH. / Administración Corporativa B2B + Colaboradores / Instructores)
 import {
-  appState, apiAction, navigateTo, formatMoney, getCourseProgress, hasAIAccess, openModal, closeModal, showToast, escapeHTML
+  appState, apiAction, navigateTo, formatMoney, getCourseProgress, hasAIAccess,
+  getCertValidity, exportRowsToCSV, getCourseRatingStats, openModal, closeModal, showToast, escapeHTML
 } from './state.js';
 import { generateCertificatePDF, generateQuotePDF, generateCompanyAuditPDF } from './pdf-generators.js';
 import {
@@ -36,9 +37,17 @@ export function renderCompanyPortalView(root) {
       return cObj ? getCourseProgress(cl.email, cObj).pct : 0;
     });
     const avgPct = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : 0;
-    const certsCount = companyCerts.filter(ct => ct.email === cl.email && ct.estado === 'vigente').length;
-    return { ...cl, coursesCount: cIds.length, avgPct, certsCount };
+    const myCerts = companyCerts.filter(ct => ct.email === cl.email && ct.estado === 'vigente');
+    let worstCertState = null;
+    for (const ct of myCerts) {
+      const val = getCertValidity(ct);
+      if (val.status === 'vencido') { worstCertState = val; break; }
+      if (val.status === 'por_vencer') worstCertState = val;
+      else if (!worstCertState) worstCertState = val;
+    }
+    return { ...cl, coursesCount: cIds.length, avgPct, certsCount: myCerts.length, certValidity: worstCertState };
   });
+  const expiringCertsCount = companyCerts.filter(ct => ['por_vencer', 'vencido'].includes(getCertValidity(ct).status)).length;
 
   const avgCompanyProgress = clientMetrics.length
     ? Math.round(clientMetrics.reduce((s, x) => s + x.avgPct, 0) / clientMetrics.length)
@@ -117,18 +126,21 @@ export function renderCompanyPortalView(root) {
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-icon green"><i class="ti ti-users"></i></div><div><div class="kpi-val">${clients.length} / ${company.maxClients}</div><div class="kpi-lbl">Clientes / Personal Activo</div></div></div>
         <div class="kpi-card"><div class="kpi-icon blue"><i class="ti ti-chart-pie"></i></div><div><div class="kpi-val">${avgCompanyProgress}%</div><div class="kpi-lbl">Avance Promedio Global</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon amber"><i class="ti ti-books"></i></div><div><div class="kpi-val">${allowedCourses.length}</div><div class="kpi-lbl">Programas Habilitados</div></div></div>
         <div class="kpi-card"><div class="kpi-icon green"><i class="ti ti-certificate"></i></div><div><div class="kpi-val">${companyCerts.length}</div><div class="kpi-lbl">Certificados Emitidos</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon ${expiringCertsCount > 0 ? 'amber' : 'green'}"><i class="ti ti-alert-triangle"></i></div><div><div class="kpi-val">${expiringCertsCount}</div><div class="kpi-lbl">Alertas Recertificación</div></div></div>
       </div>
 
       <div class="card">
         <div class="card-header">
           <h3 class="card-title"><i class="ti ti-shield-check"></i> Matriz de Cumplimiento de Capacitación (SUNAFIL / ISO)</h3>
-          <button class="btn btn-sm btn-primary" id="btn-export-audit-pdf"><i class="ti ti-file-download"></i> Exportar Auditoría PDF</button>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+            <button class="btn btn-sm btn-secondary" id="btn-export-audit-csv"><i class="ti ti-table-export"></i> Exportar Excel / CSV</button>
+            <button class="btn btn-sm btn-primary" id="btn-export-audit-pdf"><i class="ti ti-file-download"></i> Exportar Auditoría PDF</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Cliente / Colaborador</th><th>DNI</th><th>Unidad / Área</th><th>Cursos</th><th>Avance</th><th>Certificados</th></tr></thead>
+            <thead><tr><th>Cliente / Colaborador</th><th>DNI</th><th>Unidad / Área</th><th>Cursos</th><th>Avance</th><th>Certificados</th><th>Vigencia / Recertificación</th></tr></thead>
             <tbody>
               ${clientMetrics.map(m => `
                 <tr>
@@ -143,6 +155,7 @@ export function renderCompanyPortalView(root) {
                     </div>
                   </td>
                   <td><span class="badge-pill ${m.certsCount > 0 ? 'badge-ok' : 'badge-warn'}">${m.certsCount} vigente(s)</span></td>
+                  <td>${m.certValidity ? `<span class="badge-pill ${m.certValidity.badgeClass}">${escapeHTML(m.certValidity.label)}</span>` : `<span style="font-size:0.76rem;color:var(--text-muted)">Sin emitir</span>`}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -151,6 +164,23 @@ export function renderCompanyPortalView(root) {
       </div>
     `;
     document.getElementById('btn-export-audit-pdf').onclick = () => generateCompanyAuditPDF(company, clientMetrics);
+    document.getElementById('btn-export-audit-csv').onclick = () => {
+      exportRowsToCSV(
+        `Matriz_Cumplimiento_${company.siglas || company.id}.csv`,
+        ['Nombre Completo', 'Correo', 'DNI', 'Area', 'Cursos', 'Avance (%)', 'Certificados', 'Vigencia / Recertificacion'],
+        clientMetrics.map(m => [
+          `${m.nombre} ${m.apellido}`,
+          m.email,
+          m.dni || '-',
+          m.area || '-',
+          m.coursesCount,
+          m.avgPct,
+          m.certsCount,
+          m.certValidity ? `${m.certValidity.label} (${m.certValidity.expiresAt})` : 'Sin emitir'
+        ])
+      );
+      showToast('Matriz exportada en formato CSV.');
+    };
     return;
   }
 
@@ -162,7 +192,11 @@ export function renderCompanyPortalView(root) {
             <h3 class="card-title"><i class="ti ti-users-group"></i> Nómina de Clientes / Estudiantes de la Empresa</h3>
             <p style="font-size:0.78rem;color:var(--text-muted)">Cupos autorizados por el Administrador Master: <strong>${clients.length} ocupados de ${company.maxClients} disponibles</strong>.</p>
           </div>
-          <button class="btn btn-primary" id="btn-comp-new-client"><i class="ti ti-user-plus"></i> Registrar Nuevo Cliente</button>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+            <button class="btn btn-sm btn-secondary" id="btn-comp-csv-tpl"><i class="ti ti-file-spreadsheet"></i> Plantilla CSV</button>
+            <button class="btn btn-sm btn-secondary" id="btn-comp-bulk-csv"><i class="ti ti-upload"></i> Importar CSV Masivo</button>
+            <button class="btn btn-primary" id="btn-comp-new-client"><i class="ti ti-user-plus"></i> Registrar Nuevo Cliente</button>
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -186,6 +220,94 @@ export function renderCompanyPortalView(root) {
         </div>
       </div>
     `;
+
+    document.getElementById('btn-comp-csv-tpl').onclick = () => {
+      exportRowsToCSV(
+        `Plantilla_Importacion_${company.siglas || 'B2B'}.csv`,
+        ['nombre', 'apellido', 'dni', 'area', 'email', 'courseId'],
+        [
+          ['Marco', 'Rojas Vega', '45128963', 'Seguridad Mina', 'marco.rojas@empresa.pe', allowedCourses[0]?.id || 'c-ssomac'],
+          ['Lucía', 'Salazar Pineda', '70991234', 'Calidad Planta', 'lucia.salazar@empresa.pe', allowedCourses[0]?.id || 'c-ssomac']
+        ]
+      );
+      showToast('Plantilla CSV descargada.');
+    };
+
+    document.getElementById('btn-comp-bulk-csv').onclick = () => {
+      const remaining = Math.max(0, company.maxClients - clients.length);
+      openModal(`
+        <h3 style="font-size:1.18rem;font-weight:900;margin-bottom:0.35rem"><i class="ti ti-upload"></i> Importación Masiva de Trabajadores (CSV)</h3>
+        <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.85rem">Cupos disponibles actualmente: <strong>${remaining} licencia(s)</strong> (de ${company.maxClients}). Formato: <code>nombre,apellido,dni,area,email[,courseId]</code>.</p>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Cargar archivo .CSV desde tu equipo</label>
+            <input type="file" class="form-control" id="bulk-csv-file" accept=".csv,.txt">
+          </div>
+          <div class="form-group">
+            <label>Curso por defecto si no figura en la fila</label>
+            <select class="form-control" id="bulk-default-course">
+              ${allowedCourses.map(c => `<option value="${escapeHTML(c.id)}">${escapeHTML(c.titulo)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Contenido CSV (puedes pegar filas directamente aquí)</label>
+          <textarea class="form-control" id="bulk-csv-text" rows="5" placeholder="nombre,apellido,dni,area,email&#10;Marco,Rojas,45128963,Seguridad,marco.rojas@empresa.pe&#10;Lucía,Salazar,70991234,Calidad,lucia.salazar@empresa.pe"></textarea>
+        </div>
+        <div id="bulk-csv-preview" style="font-size:0.78rem;color:var(--primary);font-weight:700;margin-bottom:0.85rem">0 fila(s) listas para importar</div>
+        <button class="btn btn-primary" id="btn-bulk-submit" style="width:100%"><i class="ti ti-users-plus"></i> Importar Trabajadores</button>
+      `, true);
+
+      const parseCSVText = (raw) => {
+        const lines = String(raw || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const rows = [];
+        for (const line of lines) {
+          const cols = line.split(/[;,]/).map(s => s.replace(/^"|"$/g, '').trim());
+          if (!cols.length) continue;
+          const first = (cols[0] || '').toLowerCase();
+          if (first === 'nombre' || first === 'nombres') continue;
+          rows.push({
+            nombre: cols[0] || '',
+            apellido: cols[1] || '',
+            dni: cols[2] || '',
+            area: cols[3] || '',
+            email: cols[4] || '',
+            courseId: cols[5] || ''
+          });
+        }
+        return rows;
+      };
+
+      const txtEl = document.getElementById('bulk-csv-text');
+      const prevEl = document.getElementById('bulk-csv-preview');
+      const refreshCount = () => {
+        const parsed = parseCSVText(txtEl.value);
+        prevEl.textContent = `${parsed.length} trabajador(es) detectados • Cupos disponibles: ${remaining}`;
+      };
+      txtEl.oninput = refreshCount;
+      document.getElementById('bulk-csv-file').onchange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => { txtEl.value = String(reader.result || ''); refreshCount(); };
+        reader.readAsText(file, 'UTF-8');
+      };
+
+      document.getElementById('btn-bulk-submit').onclick = async () => {
+        try {
+          const rows = parseCSVText(txtEl.value);
+          const res = await apiAction('company.bulkAddClients', {
+            b2bId,
+            defaultCourseId: document.getElementById('bulk-default-course').value,
+            rows
+          });
+          closeModal();
+          const msg = `Importados: ${res.added}. Omitidos -> duplicados: ${res.skippedDuplicate}, sin cupo: ${res.skippedQuota}, inválidos: ${res.skippedInvalid}.`;
+          showToast(msg, res.added === 0 && res.quotaReached ? 'error' : 'success');
+          renderCompanyPortalView(root);
+        } catch (_) {}
+      };
+    };
 
     document.getElementById('btn-comp-new-client').onclick = () => {
       openModal(`
@@ -388,15 +510,18 @@ export function renderCompanyPortalView(root) {
         <div class="card">
           <h3 class="card-title" style="margin-bottom:0.85rem"><i class="ti ti-certificate"></i> Certificados Emitidos al Personal (${companyCerts.length})</h3>
           <div style="display:flex;flex-direction:column;gap:0.55rem">
-            ${companyCerts.length === 0 ? `<p style="color:var(--text-muted)">Aún no hay certificados emitidos.</p>` : companyCerts.map(ct => `
-              <div style="padding:0.75rem;border:1px solid var(--border);border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
-                <div>
-                  <div style="font-weight:800;font-size:0.85rem">${escapeHTML(ct.estudiante)} (DNI ${escapeHTML(ct.dni)})</div>
-                  <div style="font-size:0.75rem;color:var(--text-muted)">${escapeHTML(ct.curso)} • <code>${escapeHTML(ct.code)}</code></div>
+            ${companyCerts.length === 0 ? `<p style="color:var(--text-muted)">Aún no hay certificados emitidos.</p>` : companyCerts.map(ct => {
+              const val = getCertValidity(ct);
+              return `
+                <div style="padding:0.75rem;border:1px solid var(--border);border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap">
+                  <div>
+                    <div style="font-weight:800;font-size:0.85rem">${escapeHTML(ct.estudiante)} (DNI ${escapeHTML(ct.dni)}) <span class="badge-pill ${val.badgeClass}" style="margin-left:0.35rem">${escapeHTML(val.label)}</span></div>
+                    <div style="font-size:0.75rem;color:var(--text-muted)">${escapeHTML(ct.curso)} • <code>${escapeHTML(ct.code)}</code>${ct.fechaVencimiento ? ` • Vence: ${escapeHTML(ct.fechaVencimiento)}` : ''}</div>
+                  </div>
+                  <button class="btn btn-sm btn-secondary" data-comp-dl-cert="${escapeHTML(ct.code)}"><i class="ti ti-download"></i> PDF</button>
                 </div>
-                <button class="btn btn-sm btn-secondary" data-comp-dl-cert="${escapeHTML(ct.code)}"><i class="ti ti-download"></i> PDF</button>
-              </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         </div>
 
@@ -441,6 +566,15 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
   const allowAI = hasAIAccess();
   const canEditSelected = Boolean(selectedCourse && (isMaster || selectedCourse.ownerB2B === appState.user?.b2bId));
   const companies = Object.values(appState.db?.b2b || {});
+  const isSubInScope = (s) => {
+    if (isMaster) return true;
+    const stu = (appState.db?.users || []).find(u => u.email === (s.studentEmail || s.email));
+    return stu?.b2bId === appState.user?.b2bId;
+  };
+  const courseSubmissions = selectedCourse
+    ? (appState.db?.submissions || []).filter(s => s.courseId === selectedCourse.id && isSubInScope(s))
+    : [];
+  const pendingSubs = courseSubmissions.filter(s => s.status !== 'calificado' && s.status !== 'graded').length;
 
   container.innerHTML = `
     <div class="card" style="margin-bottom:1.25rem">
@@ -476,12 +610,14 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
             <span class="badge-pill badge-info">${selectedCourse.ownerB2B ? `In-House ${escapeHTML(appState.db?.b2b?.[selectedCourse.ownerB2B]?.siglas || selectedCourse.ownerB2B)}` : 'Catálogo Global'}</span>
             ${!canEditSelected ? `<span class="badge-pill badge-warn">Solo lectura (Catálogo Master)</span>` : ''}
           </div>
-          ${canEditSelected ? `
-            <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+            <button class="btn btn-sm btn-secondary" id="btn-cb-analytics"><i class="ti ti-chart-bar"></i> Analítica & Acta CSV</button>
+            ${canEditSelected ? `
+              <button class="btn btn-sm ${pendingSubs > 0 ? 'btn-warn' : 'btn-secondary'}" id="btn-cb-submissions"><i class="ti ti-inbox"></i> Entregas (${pendingSubs} pend.)</button>
               <button class="btn btn-sm btn-secondary" id="btn-cb-add-mod"><i class="ti ti-folder-plus"></i> + Nueva Semana</button>
               <button class="btn btn-sm btn-primary" id="btn-cb-add-lec"><i class="ti ti-video-plus"></i> + Agregar Clase / Material</button>
-            </div>
-          ` : ''}
+            ` : ''}
+          </div>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:0.9rem">
@@ -551,6 +687,208 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
 
   const sel = document.getElementById('cb-select-course');
   if (sel) sel.onchange = () => { appState.selectedCourseId = sel.value; refreshFn(); };
+
+  const openSubmissionsModal = () => {
+    if (!selectedCourse) return;
+    const list = (appState.db?.submissions || [])
+      .filter(s => s.courseId === selectedCourse.id && isSubInScope(s))
+      .slice()
+      .reverse();
+    const pending = list.filter(s => s.status !== 'calificado' && s.status !== 'graded').length;
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.85rem">
+        <div>
+          <h3 style="font-size:1.18rem;font-weight:900">Revisión de Entregas Prácticas</h3>
+          <p style="font-size:0.8rem;color:var(--text-muted)">${escapeHTML(selectedCourse.titulo)} • ${list.length} entrega(s), ${pending} pendiente(s)</p>
+        </div>
+      </div>
+      ${list.length === 0 ? `
+        <div class="empty-state" style="padding:2rem 1rem">
+          <i class="ti ti-inbox" style="font-size:2rem;color:var(--text-muted)"></i>
+          <p style="margin-top:0.5rem;color:var(--text-muted)">No hay entregas prácticas registradas en este curso aún.</p>
+        </div>
+      ` : `
+        <div style="display:flex;flex-direction:column;gap:0.8rem;max-height:62vh;overflow:auto;padding-right:0.2rem">
+          ${list.map(s => {
+            const isGraded = s.status === 'calificado' || s.status === 'graded';
+            const stuEmail = s.studentEmail || s.email || '';
+            const safeUrl = s.fileUrl && (s.fileUrl.startsWith('http://') || s.fileUrl.startsWith('https://') || s.fileUrl.startsWith('data:')) ? s.fileUrl : '';
+            return `
+              <div style="border:1px solid var(--border);border-radius:12px;padding:0.9rem;background:var(--bg-page)">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem">
+                  <div>
+                    <div style="font-weight:800;font-size:0.9rem">${escapeHTML(s.studentName || stuEmail)} <span style="font-weight:500;color:var(--text-muted);font-size:0.78rem">(${escapeHTML(stuEmail)})</span></div>
+                    <div style="font-size:0.77rem;color:var(--text-muted)">Clase: <strong>${escapeHTML(s.lessonTitle || s.lessonId || 'Actividad Práctica')}</strong> • Enviado: ${escapeHTML(s.submittedAt || '-')}</div>
+                  </div>
+                  <span class="badge-pill ${isGraded ? 'badge-ok' : 'badge-warn'}">${isGraded ? `Calificado: ${s.grade}/20` : 'Pendiente de revisión'}</span>
+                </div>
+                <div style="font-size:0.8rem;margin-bottom:0.5rem;display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+                  <span><i class="ti ti-paperclip"></i> Archivo: <strong>${escapeHTML(s.fileName || 'Evidencia adjunta')}</strong></span>
+                  ${safeUrl ? `<a class="btn btn-xs btn-secondary" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener" ${safeUrl.startsWith('data:') ? `download="${escapeHTML(s.fileName || 'entrega')}"` : ''}><i class="ti ti-external-link"></i> Ver / Descargar Evidencia</a>` : ''}
+                </div>
+                ${s.notes ? `<div style="font-size:0.78rem;color:var(--text-secondary);background:var(--bg-surface);padding:0.45rem 0.65rem;border-radius:8px;border:1px solid var(--border);margin-bottom:0.55rem">${escapeHTML(s.notes)}</div>` : ''}
+                <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap">
+                  <div style="width:110px">
+                    <input type="number" min="0" max="20" step="0.5" class="form-control" id="sub-grade-${escapeHTML(s.id)}" value="${s.grade ?? 16}" placeholder="Nota /20">
+                  </div>
+                  <div style="flex:1;min-width:190px">
+                    <input type="text" class="form-control" id="sub-fb-${escapeHTML(s.id)}" value="${escapeHTML(s.teacherFeedback || '')}" placeholder="Retroalimentación docente...">
+                  </div>
+                  <button type="button" class="btn btn-sm btn-primary" data-grade-sub="${escapeHTML(s.id)}"><i class="ti ti-check"></i> Calificar</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+      <div style="display:flex;justify-content:flex-end;margin-top:0.9rem">
+        <button type="button" class="btn btn-secondary" id="btn-close-subs-modal">Cerrar</button>
+      </div>
+    `, true);
+
+    const btnCloseSubs = document.getElementById('btn-close-subs-modal');
+    if (btnCloseSubs) btnCloseSubs.onclick = closeModal;
+
+    document.querySelectorAll('[data-grade-sub]').forEach(btn => {
+      btn.onclick = async () => {
+        const submissionId = btn.getAttribute('data-grade-sub');
+        const gradeVal = Number(document.getElementById(`sub-grade-${submissionId}`)?.value);
+        const teacherFeedback = (document.getElementById(`sub-fb-${submissionId}`)?.value || '').trim();
+        if (Number.isNaN(gradeVal) || gradeVal < 0 || gradeVal > 20) {
+          showToast('La nota debe estar entre 0 y 20.', 'error');
+          return;
+        }
+        try {
+          await apiAction('course.gradeSubmission', { submissionId, grade: gradeVal, teacherFeedback });
+          showToast(`Entrega calificada con ${gradeVal}/20.`);
+          refreshFn();
+          openSubmissionsModal();
+        } catch (_) {}
+      };
+    });
+  };
+
+  const openAnalyticsModal = () => {
+    if (!selectedCourse) return;
+    const allUsers = appState.db?.users || [];
+    const cohortUsers = allUsers.filter(u => appState.db?.enrollments?.[u.email]?.[selectedCourse.id] && (isMaster || u.b2bId === appState.user?.b2bId));
+    const certs = Object.values(appState.db?.certificates || {});
+    const qStatsMap = {};
+    const cohortRows = cohortUsers.map(u => {
+      const enr = appState.db.enrollments[u.email][selectedCourse.id];
+      const prog = getCourseProgress(u.email, selectedCourse);
+      const cert = certs.find(c => c.email === u.email && c.cursoId === selectedCourse.id);
+      const evalEntries = Object.values(enr?.evals || {}).filter(e => typeof e?.nota === 'number');
+      const avgStudentGrade = evalEntries.length
+        ? Number((evalEntries.reduce((s, e) => s + e.nota, 0) / evalEntries.length).toFixed(1))
+        : (typeof cert?.nota === 'number' ? cert.nota : 0);
+      Object.values(enr?.evals || {}).forEach(evRec => {
+        (evRec?.lastFeedback || []).forEach(fb => {
+          const label = fb.pregunta || fb.question || fb.enunciado || 'Pregunta evaluada';
+          if (!qStatsMap[label]) qStatsMap[label] = { label, attempts: 0, misses: 0 };
+          qStatsMap[label].attempts += 1;
+          const missed = fb.correct === false || fb.ok === false || fb.esCorrecta === false ||
+            (typeof fb.score === 'number' && typeof fb.maxScore === 'number' && fb.score < fb.maxScore) ||
+            (typeof fb.puntaje === 'number' && fb.puntaje <= 0);
+          if (missed) qStatsMap[label].misses += 1;
+        });
+      });
+      const b2bSiglas = u.b2bId ? (appState.db?.b2b?.[u.b2bId]?.siglas || u.b2bId) : 'B2C Particular';
+      const estado = cert ? getCertValidity(cert).label : ((prog.passed || avgStudentGrade >= 12) ? 'Aprobado (Pend. Emisión)' : 'En curso');
+      return {
+        nombre: `${u.nombre} ${u.apellido}`,
+        email: u.email,
+        dni: u.dni || '-',
+        origen: b2bSiglas,
+        pct: prog.pct,
+        nota: avgStudentGrade,
+        estado,
+        certCode: cert?.code || '-'
+      };
+    });
+
+    const enrolledCount = cohortRows.length;
+    const approvedCount = cohortRows.filter(r => r.nota >= 12 || r.certCode !== '-').length;
+    const passRate = enrolledCount ? Math.round((approvedCount / enrolledCount) * 100) : 0;
+    const gradedRows = cohortRows.filter(r => r.nota > 0);
+    const avgGrade = gradedRows.length ? (gradedRows.reduce((s, r) => s + r.nota, 0) / gradedRows.length).toFixed(1) : '0.0';
+    const nps = getCourseRatingStats(selectedCourse.id);
+    const missedQuestions = Object.values(qStatsMap)
+      .filter(q => q.misses > 0)
+      .sort((a, b) => (b.misses / b.attempts) - (a.misses / a.attempts))
+      .slice(0, 5);
+
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.9rem">
+        <div>
+          <h3 style="font-size:1.18rem;font-weight:900">Analítica de Cohorte & Acta CSV</h3>
+          <p style="font-size:0.8rem;color:var(--text-muted)">${escapeHTML(selectedCourse.titulo)}${!isMaster ? ` • Vista filtrada a tu organización` : ''}</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-dl-acta-csv"><i class="ti ti-file-spreadsheet"></i> Descargar Acta CSV</button>
+      </div>
+
+      <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:1rem">
+        <div class="kpi-card" style="display:flex;flex-direction:column;align-items:flex-start;gap:0.2rem;padding:0.85rem;min-width:0"><div class="kpi-label">Inscritos</div><div class="kpi-val" style="font-size:1.35rem">${enrolledCount}</div></div>
+        <div class="kpi-card" style="display:flex;flex-direction:column;align-items:flex-start;gap:0.2rem;padding:0.85rem;min-width:0"><div class="kpi-label">Tasa Aprobación</div><div class="kpi-val" style="font-size:1.35rem;color:var(--primary)">${passRate}%</div><div class="kpi-sub">${approvedCount} aprobado(s)</div></div>
+        <div class="kpi-card" style="display:flex;flex-direction:column;align-items:flex-start;gap:0.2rem;padding:0.85rem;min-width:0"><div class="kpi-label">Nota Promedio</div><div class="kpi-val" style="font-size:1.35rem">${avgGrade}/20</div></div>
+        <div class="kpi-card" style="display:flex;flex-direction:column;align-items:flex-start;gap:0.2rem;padding:0.85rem;min-width:0"><div class="kpi-label">Satisfacción NPS</div><div class="kpi-val" style="font-size:1.35rem;color:#d97706">★ ${nps.count ? nps.avg.toFixed(1) : '-'}</div><div class="kpi-sub">${nps.count} reseña(s)</div></div>
+      </div>
+
+      ${missedQuestions.length > 0 ? `
+        <div style="margin-bottom:1rem;padding:0.85rem;border-radius:10px;border:1px solid var(--border);background:var(--bg-page)">
+          <div style="font-weight:800;font-size:0.84rem;margin-bottom:0.5rem"><i class="ti ti-alert-triangle" style="color:#d97706"></i> Preguntas con Mayor Tasa de Error</div>
+          <div style="display:flex;flex-direction:column;gap:0.4rem">
+            ${missedQuestions.map(q => {
+              const failPct = Math.round((q.misses / q.attempts) * 100);
+              return `<div style="display:flex;justify-content:space-between;gap:0.5rem;font-size:0.78rem"><span>${escapeHTML(q.label)}</span><span class="badge-pill badge-warn">${q.misses}/${q.attempts} error (${failPct}%)</span></div>`;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="table-wrap" style="max-height:42vh;overflow:auto">
+        <table class="data-table">
+          <thead><tr><th>Estudiante</th><th>DNI</th><th>Origen</th><th>Avance</th><th>Nota Prom.</th><th>Estado / Vigencia</th><th>Certificado</th></tr></thead>
+          <tbody>
+            ${cohortRows.length === 0 ? `<tr><td colspan="7" style="color:var(--text-muted)">Sin alumnos matriculados en esta cohorte.</td></tr>` : cohortRows.map(r => `
+              <tr>
+                <td><strong>${escapeHTML(r.nombre)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">${escapeHTML(r.email)}</div></td>
+                <td>${escapeHTML(r.dni)}</td>
+                <td><span class="badge-pill badge-info">${escapeHTML(r.origen)}</span></td>
+                <td>${r.pct}%</td>
+                <td><strong>${r.nota}/20</strong></td>
+                <td>${escapeHTML(r.estado)}</td>
+                <td><code style="font-size:0.72rem">${escapeHTML(r.certCode)}</code></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:0.9rem">
+        <button type="button" class="btn btn-secondary" id="btn-close-analytics-modal">Cerrar</button>
+      </div>
+    `, true);
+
+    const btnCloseAnalytics = document.getElementById('btn-close-analytics-modal');
+    if (btnCloseAnalytics) btnCloseAnalytics.onclick = closeModal;
+
+    const btnCsv = document.getElementById('btn-dl-acta-csv');
+    if (btnCsv) {
+      btnCsv.onclick = () => {
+        exportRowsToCSV(
+          `acta_${selectedCourse.codigo || selectedCourse.id}.csv`,
+          ['Estudiante', 'Email', 'DNI', 'Organizacion', 'Avance_%', 'Nota_Promedio', 'Estado', 'Codigo_Certificado'],
+          cohortRows.map(r => [r.nombre, r.email, r.dni, r.origen, r.pct, r.nota, r.estado, r.certCode])
+        );
+        showToast('Acta de calificaciones CSV descargada.');
+      };
+    }
+  };
+
+  const btnSubs = document.getElementById('btn-cb-submissions');
+  if (btnSubs) btnSubs.onclick = openSubmissionsModal;
+  const btnAnalytics = document.getElementById('btn-cb-analytics');
+  if (btnAnalytics) btnAnalytics.onclick = openAnalyticsModal;
 
   const openCourseMetaModal = (courseToEdit = null) => {
     let draftModulos = null;

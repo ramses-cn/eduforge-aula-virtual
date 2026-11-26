@@ -156,6 +156,46 @@ export function getEffectiveCoursePrice(course) {
   return { isB2BIncluded: false, raw: finalRaw, base, disc, label: formatMoney(finalRaw) };
 }
 
+export function getCourseRatingStats(courseId) {
+  const list = (appState.db?.reviews || []).filter(r => r.courseId === courseId);
+  if (list.length === 0) return { avg: 0, count: 0, reviews: [] };
+  const sum = list.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
+  return { avg: Number((sum / list.length).toFixed(1)), count: list.length, reviews: list };
+}
+
+export function getCertValidity(cert) {
+  if (!cert) return { status: 'vigente', label: 'Vigente', badgeClass: 'badge-ok', daysLeft: 365, expiresAt: '-' };
+  if (cert.estado === 'revocado') {
+    return { status: 'revocado', label: 'Revocado', badgeClass: 'badge-err', daysLeft: 0, expiresAt: cert.fechaVencimiento || '-' };
+  }
+  const exp = cert.fechaVencimiento;
+  if (!exp) return { status: 'vigente', label: 'Vigente', badgeClass: 'badge-ok', daysLeft: 365, expiresAt: 'Sin vencimiento' };
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const expDate = new Date(`${exp}T00:00:00`);
+  if (Number.isNaN(expDate.getTime())) {
+    return { status: 'vigente', label: 'Vigente', badgeClass: 'badge-ok', daysLeft: 365, expiresAt: exp };
+  }
+  const daysLeft = Math.ceil((expDate.getTime() - today.getTime()) / 86400000);
+  if (daysLeft < 0) return { status: 'vencido', label: `Vencido (${Math.abs(daysLeft)}d)`, badgeClass: 'badge-err', daysLeft, expiresAt: exp };
+  if (daysLeft <= 60) return { status: 'por_vencer', label: `Por vencer (${daysLeft}d)`, badgeClass: 'badge-warn', daysLeft, expiresAt: exp };
+  return { status: 'vigente', label: 'Vigente', badgeClass: 'badge-ok', daysLeft, expiresAt: exp };
+}
+
+export function exportRowsToCSV(filename, headers, rows) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [headers.map(esc).join(','), ...rows.map(r => r.map(esc).join(','))];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 export function getCourseProgress(email, course) {
   const enr = appState.db?.enrollments?.[email]?.[course.id];
   if (!enr) return { enrolled: false, pct: 0, completedLessons: 0, totalLessons: 0, passed: false, certificateCode: null, enr: null };

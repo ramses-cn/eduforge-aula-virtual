@@ -67,8 +67,9 @@ export function generateCertificatePDF(cert) {
   doc.setTextColor(51, 65, 85);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10.5);
+  const validitySuffix = cert.fechaVencimiento ? ` Válido hasta el ${cert.fechaVencimiento}.` : '';
   doc.text(
-    `Con una duración curricular de ${cert.horas || 150} horas académicas, obteniendo un promedio final aprobatorio de ${cert.nota}/20. Emitido el ${cert.fecha}.`,
+    `Con una duración curricular de ${cert.horas || 150} horas académicas, obteniendo un promedio final aprobatorio de ${cert.nota}/20. Emitido el ${cert.fecha}.${validitySuffix}`,
     148.5,
     afterCourseY,
     { align: 'center' }
@@ -116,8 +117,9 @@ export function generateCertificatePDF(cert) {
   doc.setTextColor(100, 116, 139);
   doc.text(cert.hash || '', 19, 191, { align: 'left' });
 
-  // Deterministic Visual QR Verification Matrix (right margin clear of signatures)
-  drawQRMatrix(doc, 248, 152, 24, cert.code || 'EDUFORGE');
+  // Standard scannable QR verification matrix (right margin clear of signatures)
+  const verifyUrl = `${window.location.origin}${window.location.pathname}?verify=${encodeURIComponent(cert.code || 'EDUFORGE')}`;
+  drawQRMatrix(doc, 248, 152, 24, verifyUrl);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(6.5);
   doc.setTextColor(6, 95, 70);
@@ -126,13 +128,34 @@ export function generateCertificatePDF(cert) {
   doc.save(`Certificado_${cert.code}.pdf`);
 }
 
-function drawQRMatrix(doc, x, y, size, seedStr) {
+function drawQRMatrix(doc, x, y, size, payloadStr) {
+  doc.setFillColor(255, 255, 255);
+  doc.rect(x - 1.2, y - 1.2, size + 2.4, size + 2.4, 'F');
+  doc.setFillColor(6, 78, 59);
+
+  if (typeof window.qrcode === 'function') {
+    try {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(String(payloadStr || 'EDUFORGE'));
+      qr.make();
+      const count = qr.getModuleCount();
+      const cell = size / count;
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) {
+            doc.rect(x + c * cell, y + r * cell, cell * 1.02, cell * 1.02, 'F');
+          }
+        }
+      }
+      return;
+    } catch (_) {}
+  }
+
+  // Fallback matrix if CDN script is unreachable offline
   const n = 15;
   const cell = size / n;
-  doc.setFillColor(255, 255, 255);
-  doc.rect(x - 1, y - 1, size + 2, size + 2, 'F');
-  doc.setFillColor(6, 78, 59);
   let hash = 2166136261;
+  const seedStr = String(payloadStr || 'EDUFORGE');
   for (let i = 0; i < seedStr.length; i++) {
     hash ^= seedStr.charCodeAt(i);
     hash = Math.imul(hash, 16777619);

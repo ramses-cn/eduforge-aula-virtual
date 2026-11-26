@@ -1284,6 +1284,7 @@
       "horas": 150,
       "nota": 19,
       "fecha": "27 de agosto de 2026",
+      "fechaVencimiento": "2027-08-27",
       "acreditacion": "Colegio de Ingenieros del Perú - CD Pasco & EduForge Academy",
       "gerente": "Leonardo R. Arias Limaylla",
       "directora": "Maleny M. Uscamayta Crisostomo",
@@ -1301,6 +1302,7 @@
       "horas": 40,
       "nota": 20,
       "fecha": "25 de agosto de 2026",
+      "fechaVencimiento": "2026-12-20",
       "acreditacion": "Compañía Minera Volcan S.A.A. — Homologación Ley 29783",
       "gerente": "Leonardo R. Arias Limaylla",
       "directora": "Ing. Carlos Alberto Mendoza Ríos",
@@ -1318,6 +1320,7 @@
       "horas": 90,
       "nota": 19,
       "fecha": "15 de septiembre de 2026",
+      "fechaVencimiento": "2027-09-15",
       "acreditacion": "EduForge Enterprise Academy",
       "gerente": "Leonardo R. Arias Limaylla",
       "directora": "Maleny M. Uscamayta Crisostomo",
@@ -1335,6 +1338,7 @@
       "horas": 150,
       "nota": 20,
       "fecha": "01 de septiembre de 2026",
+      "fechaVencimiento": "2027-09-01",
       "acreditacion": "AESA Infraestructura y Minería & EduForge",
       "gerente": "Leonardo R. Arias Limaylla",
       "directora": "Roberto Salazar Vargas",
@@ -1367,6 +1371,46 @@
       }
     ]
   },
+  "submissions": [
+    {
+      "id": "sub-seed-1",
+      "courseId": "c-ssomac",
+      "lessonId": "lec-1-2",
+      "courseTitle": "Supervisor SSOMAC (Seguridad, Salud Ocupacional, Medio Ambiente y Calidad)",
+      "lessonTitle": "LECCIÓN 02: Seguridad en el Trabajo – Matriz IPERC",
+      "studentEmail": "estudiante@demo.pe",
+      "studentName": "Andrea Lucía Valdivia Soto",
+      "fileName": "Matriz_IPERC_Planta_Valdivia.xlsx",
+      "fileUrl": "https://drive.google.com/drive/folders/1DkVY3lXUbfuDIXGeq6PNTCcB1UYAR-uA",
+      "notes": "Matriz IPERC Línea Base de taller de mantenimiento con jerarquía de controles.",
+      "submittedAt": "2026-11-24",
+      "status": "pendiente",
+      "grade": null,
+      "teacherFeedback": "",
+      "gradedBy": "",
+      "gradedAt": ""
+    }
+  ],
+  "reviews": [
+    {
+      "id": "rev-1",
+      "courseId": "c-ssomac",
+      "email": "estudiante@demo.pe",
+      "author": "Andrea Lucía Valdivia Soto",
+      "rating": 5,
+      "comment": "Excelente enfoque práctico en IPERC, PETAR y fiscalización SUNAFIL. Las plantillas editables ahorran horas de trabajo.",
+      "fecha": "2026-09-02"
+    },
+    {
+      "id": "rev-2",
+      "courseId": "c-iperc",
+      "email": "cliente@volcan.pe",
+      "author": "Luis Fernando Quispe Huamán",
+      "rating": 5,
+      "comment": "Directo al estándar DS 024-2016-EM aplicado en unidad minera.",
+      "fecha": "2026-08-28"
+    }
+  ],
   "orders": [
     {
       "id": "#000206",

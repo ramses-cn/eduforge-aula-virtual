@@ -1,9 +1,9 @@
-// EduForge Enterprise V6 — Unified Business Logic & Persistence Engine
+// EduForge Enterprise V7 — Unified Business Logic & Persistence Engine
 // Works identically against local disk (/api/db on server.ps1) and Cloud/Vite/Lovable (database.json + localStorage)
 
 (function () {
   const originalFetch = window.fetch.bind(window);
-  const STORAGE_KEY = 'eduforge_v6_1_cloud_db';
+  const STORAGE_KEY = 'eduforge_v7_cloud_db';
   const SESSION_EMAIL_KEY = 'eduforge_v5_email';
   const IMPERSONATE_EMAIL_KEY = 'eduforge_v5_impersonate';
 
@@ -155,6 +155,9 @@
     const code = `${prefix}-01${course.codigo || 'CUR'}-${dateStamp}-${dniClean}-01${cipSuffix}`;
 
     enrollment.certificateCode = code;
+    const expDate = new Date();
+    expDate.setFullYear(expDate.getFullYear() + 1);
+    const fechaVencimiento = expDate.toISOString().slice(0, 10);
     db.certificates = db.certificates || {};
     db.certificates[code] = {
       code,
@@ -166,6 +169,7 @@
       horas: course.horas || 120,
       nota: avgScore,
       fecha: new Date().toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' }),
+      fechaVencimiento,
       acreditacion: b2b ? b2b.acreditacion : (course.acreditacionCIP ? 'Colegio de Ingenieros del Perú & EduForge Academy' : 'EduForge Enterprise Academy'),
       gerente: db.settings.authorities.gerente,
       directora: db.settings.authorities.directora,
@@ -412,6 +416,70 @@
       });
     }
 
+    if (type === 'student.submitAssignment') {
+      if (!activeUser) return jsonRes({ error: 'Inicia sesión para enviar trabajos.' }, 401);
+      const { courseId, lessonId, fileName = '', fileUrl = '', notes = '' } = payload;
+      const cleanName = String(fileName).trim();
+      const cleanUrl = String(fileUrl).trim();
+      if (!cleanName || !cleanUrl) {
+        return jsonRes({ error: 'Ingresa el nombre del archivo y un archivo o enlace válido.' }, 400);
+      }
+      const course = db.courses.find(c => c.id === courseId);
+      const lesson = (course?.modulos || []).flatMap(m => m.lecciones || []).find(l => l.id === lessonId);
+      db.submissions = db.submissions || [];
+      const existing = db.submissions.find(s => s.courseId === courseId && s.lessonId === lessonId && s.studentEmail === activeUser.email);
+      const subObj = {
+        id: existing?.id || `sub-${Date.now()}`,
+        courseId,
+        lessonId,
+        courseTitle: course?.titulo || courseId,
+        lessonTitle: lesson?.titulo || lessonId,
+        studentEmail: activeUser.email,
+        studentName: `${activeUser.nombre} ${activeUser.apellido}`,
+        fileName: cleanName,
+        fileUrl: cleanUrl,
+        notes: String(notes).trim(),
+        submittedAt: new Date().toISOString().slice(0, 10),
+        status: 'pendiente',
+        grade: null,
+        teacherFeedback: '',
+        gradedBy: '',
+        gradedAt: ''
+      };
+      if (existing) {
+        Object.assign(existing, subObj);
+      } else {
+        db.submissions.unshift(subObj);
+      }
+      addAudit(db, activeUser.email, activeUser.rol, 'Entrega Práctica', `Envió "${cleanName}" en ${course?.titulo || courseId}.`);
+      await persistDB(db);
+      return jsonRes({ success: true, submission: subObj });
+    }
+
+    if (type === 'student.submitReview') {
+      if (!activeUser) return jsonRes({ error: 'Inicia sesión para valorar el curso.' }, 401);
+      const { courseId, rating, comment = '' } = payload;
+      const cleanRating = Math.max(1, Math.min(5, Math.round(Number(rating) || 0)));
+      const cleanComment = String(comment).trim();
+      if (!courseId || !cleanRating) return jsonRes({ error: 'Selecciona una puntuación de 1 a 5 estrellas.' }, 400);
+      db.reviews = db.reviews || [];
+      const idx = db.reviews.findIndex(r => r.courseId === courseId && r.email === activeUser.email);
+      const rev = {
+        id: idx !== -1 ? db.reviews[idx].id : `rev-${Date.now()}`,
+        courseId,
+        email: activeUser.email,
+        author: `${activeUser.nombre} ${activeUser.apellido}`,
+        rating: cleanRating,
+        comment: cleanComment || 'Programa recomendado.',
+        fecha: new Date().toISOString().slice(0, 10)
+      };
+      if (idx !== -1) db.reviews[idx] = rev;
+      else db.reviews.unshift(rev);
+      addAudit(db, activeUser.email, activeUser.rol, 'Encuesta NPS', `Valoró curso ${courseId} con ${cleanRating}/5 estrellas.`);
+      await persistDB(db);
+      return jsonRes({ success: true, review: rev });
+    }
+
     if (type === 'student.uploadExternalCert') {
       const titulo = (payload.titulo || '').trim();
       const institucion = (payload.institucion || '').trim();
@@ -572,6 +640,87 @@
       addAudit(db, activeUser.email, activeUser.rol, 'Alta Cliente Corporativo', `${company.siglas}: Registró a ${newClient.nombre} ${newClient.apellido} (Cupo ${currentClients.length + 1}/${company.maxClients}).`);
       await persistDB(db);
       return jsonRes({ success: true, client: newClient });
+    }
+
+    if (type === 'company.bulkAddClients') {
+      if (activeUser.rol !== 'master' && activeUser.rol !== 'empresa') return jsonRes({ error: 'Sin permisos.' }, 403);
+      const targetB2B = activeUser.rol === 'master' ? (payload.b2bId || activeUser.b2bId) : activeUser.b2bId;
+      const company = db.b2b[targetB2B];
+      if (!company) return jsonRes({ error: 'Empresa no encontrada.' }, 404);
+      const rows = Array.isArray(payload.rows) ? payload.rows : [];
+      if (rows.length === 0) return jsonRes({ error: 'No se detectaron filas válidas en el CSV.' }, 400);
+
+      let currentCount = db.users.filter(u => u.b2bId === targetB2B && u.rol === 'estudiante').length;
+      let added = 0;
+      let skippedDuplicate = 0;
+      let skippedInvalid = 0;
+      let skippedQuota = 0;
+      let quotaReached = false;
+      const validCourses = new Set(db.courses.map(c => c.id));
+
+      for (const r of rows) {
+        const nombre = String(r.nombre || '').trim();
+        const apellido = String(r.apellido || '').trim();
+        const emailNorm = String(r.email || '').trim().toLowerCase();
+        if (!nombre || !apellido || !emailNorm || !emailNorm.includes('@')) {
+          skippedInvalid++;
+          continue;
+        }
+        if (db.users.some(u => u.email.toLowerCase() === emailNorm)) {
+          skippedDuplicate++;
+          continue;
+        }
+        if (currentCount >= company.maxClients) {
+          quotaReached = true;
+          skippedQuota++;
+          continue;
+        }
+        const newClient = {
+          id: `u-${Date.now()}-${added}`,
+          email: emailNorm,
+          password: 'demo123',
+          nombre,
+          apellido,
+          dni: String(r.dni || '').trim(),
+          celular: '+51 ',
+          cargo: String(r.cargo || 'Colaborador Corporativo').trim(),
+          bio: '',
+          rol: 'estudiante',
+          avatar: ((nombre[0] || 'C') + (apellido[0] || 'L')).toUpperCase(),
+          b2bId: targetB2B,
+          area: String(r.area || 'Operaciones').trim(),
+          habilitarIA: false,
+          activo: true,
+          creadoEn: new Date().toISOString().slice(0, 10)
+        };
+        db.users.push(newClient);
+        currentCount++;
+        added++;
+        const cid = validCourses.has(r.courseId) ? r.courseId : (validCourses.has(payload.defaultCourseId) ? payload.defaultCourseId : null);
+        if (cid) {
+          db.enrollments[emailNorm] = db.enrollments[emailNorm] || {};
+          db.enrollments[emailNorm][cid] = {
+            enrolledAt: new Date().toISOString().slice(0, 10),
+            lecCompleted: {},
+            evals: {},
+            notes: {},
+            passed: false,
+            certificateCode: null
+          };
+        }
+      }
+
+      addAudit(db, activeUser.email, activeUser.rol, 'Carga Masiva CSV B2B', `${company.siglas}: Importó ${added} trabajador(es) (${skippedDuplicate} dup, ${skippedQuota} sin cupo).`);
+      await persistDB(db);
+      return jsonRes({
+        success: true,
+        added,
+        skippedDuplicate,
+        skippedInvalid,
+        skippedQuota,
+        quotaReached,
+        remainingSeats: Math.max(0, company.maxClients - currentCount)
+      });
     }
 
     if (type === 'company.assignCourse') {
@@ -995,6 +1144,28 @@
       addAudit(db, activeUser.email, activeUser.rol, 'Configuración Evaluación / LLM', `Actualizó evaluación en ${course.titulo} (${mod.titulo}).`);
       await persistDB(db);
       return jsonRes({ success: true });
+    }
+
+    if (type === 'course.gradeSubmission') {
+      if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
+      db.submissions = db.submissions || [];
+      const sub = db.submissions.find(s => s.id === payload.submissionId);
+      if (!sub) return jsonRes({ error: 'Entrega no encontrada.' }, 404);
+      const course = db.courses.find(c => c.id === sub.courseId);
+      const stu = db.users.find(u => u.email === sub.studentEmail);
+      if (activeUser.rol !== 'master' && course?.ownerB2B !== activeUser.b2bId && stu?.b2bId !== activeUser.b2bId) {
+        return jsonRes({ error: 'Sin permisos para calificar entregas externas a tu organización.' }, 403);
+      }
+      const grade = Math.max(0, Math.min(20, Number(payload.grade)));
+      if (Number.isNaN(grade)) return jsonRes({ error: 'Ingresa una nota válida entre 0 y 20.' }, 400);
+      sub.grade = grade;
+      sub.teacherFeedback = String(payload.teacherFeedback || '').trim();
+      sub.status = 'calificado';
+      sub.gradedBy = activeUser.email;
+      sub.gradedAt = new Date().toISOString().slice(0, 10);
+      addAudit(db, activeUser.email, activeUser.rol, 'Calificación de Entrega', `Calificó "${sub.fileName}" de ${sub.studentEmail} con ${grade}/20.`);
+      await persistDB(db);
+      return jsonRes({ success: true, submission: sub });
     }
 
     // =========================================================================

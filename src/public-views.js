@@ -1,7 +1,7 @@
 // EduForge V5 — Nivel 0: Portal Público Abierto, Detalle de Curso, Validador, Login/Registro & Checkout
 import {
   appState, apiAction, navigateTo, formatMoney, getEffectiveCoursePrice,
-  getCourseProgress, addToCart, removeFromCart, openModal, closeModal, showToast,
+  getCourseProgress, getCertValidity, getCourseRatingStats, addToCart, removeFromCart, openModal, closeModal, showToast,
   escapeHTML, getCurrencyFactor
 } from './state.js';
 import { generateCertificatePDF, generateOrderInvoicePDF } from './pdf-generators.js';
@@ -130,7 +130,10 @@ export function renderPublicCatalogView(root) {
             <div class="course-card-body">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;flex-wrap:wrap">
                 <span class="course-cat-tag">${escapeHTML(c.categoria)}</span>
-                ${c.acreditacionCIP ? `<span class="badge-pill badge-cip"><i class="ti ti-award"></i> Convenio CIP</span>` : ''}
+                <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap">
+                  ${(() => { const rt = getCourseRatingStats(c.id); return rt.count > 0 ? `<span class="badge-pill badge-warn"><i class="ti ti-star-filled"></i> ${rt.avg} (${rt.count})</span>` : ''; })()}
+                  ${c.acreditacionCIP ? `<span class="badge-pill badge-cip"><i class="ti ti-award"></i> Convenio CIP</span>` : ''}
+                </div>
               </div>
 
               <h3 class="course-card-title" data-open-detail="${escapeHTML(c.id)}">${escapeHTML(c.titulo)}</h3>
@@ -249,6 +252,7 @@ export function renderCourseDetailView(root) {
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem">
             <span class="badge-pill" style="${course.convocatoria === 'cerrada' ? 'background:rgba(239,68,68,0.28);color:#fecaca' : 'background:rgba(16,185,129,0.28);color:#a7f3d0'}">● ${course.convocatoria === 'cerrada' ? 'INSCRIPCIONES CERRADAS' : 'Convocatoria ABIERTA'}</span>
             <span class="badge-pill" style="background:rgba(255,255,255,0.14);color:#fff">${escapeHTML(course.modalidad)}</span>
+            ${(() => { const rt = getCourseRatingStats(course.id); return rt.count > 0 ? `<span class="badge-pill" style="background:rgba(250,204,21,0.22);color:#fef08a"><i class="ti ti-star-filled"></i> ${rt.avg} (${rt.count})</span>` : ''; })()}
             ${course.acreditacionCIP ? `<span class="badge-pill" style="background:#dc2626;color:#fff">Acreditación CIP</span>` : ''}
           </div>
           <h2 style="font-size:1.75rem;font-weight:900;line-height:1.22;margin-bottom:1rem">${escapeHTML(course.titulo)}</h2>
@@ -339,6 +343,27 @@ export function renderCourseDetailView(root) {
             ` : ''}
           </div>
         `).join('')}
+
+        ${(() => {
+          const rt = getCourseRatingStats(course.id);
+          if (rt.count === 0) return '';
+          return `
+            <div style="margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--border)">
+              <h3 class="card-title" style="margin-bottom:0.85rem"><i class="ti ti-star-filled" style="color:#d97706"></i> Opiniones Verificadas de Egresados (${rt.avg}/5 ★ • ${rt.count})</h3>
+              <div style="display:flex;flex-direction:column;gap:0.6rem">
+                ${rt.reviews.map(rv => `
+                  <div style="padding:0.85rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page)">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.25rem">
+                      <strong style="font-size:0.85rem">${escapeHTML(rv.author)}</strong>
+                      <span class="badge-pill badge-warn">${rv.rating}/5 ★</span>
+                    </div>
+                    <p style="font-size:0.82rem;color:var(--text-secondary)">"${escapeHTML(rv.comment)}"</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        })()}
       </div>
 
       <div class="card">
@@ -522,12 +547,13 @@ export function renderCertificateValidatorView(root) {
 
     const cert = await res.json();
     const isRevoked = cert.estado === 'revocado';
+    const val = getCertValidity(cert);
     box.innerHTML = `
-      <div class="card" style="border-left:5px solid ${isRevoked ? 'var(--danger)' : 'var(--primary)'}">
+      <div class="card" style="border-left:5px solid ${isRevoked || val.status === 'vencido' ? 'var(--danger)' : (val.status === 'por_vencer' ? 'var(--warning)' : 'var(--primary)')}">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;margin-bottom:1rem">
           <div>
-            <span class="badge-pill ${isRevoked ? 'badge-err' : 'badge-ok'}">
-              ${isRevoked ? '⚠ CERTIFICADO REVOCADO POR MASTER' : '✓ CERTIFICADO OFICIAL AUTÉNTICO Y VIGENTE'}
+            <span class="badge-pill ${val.badgeClass}">
+              ${isRevoked ? '⚠ CERTIFICADO REVOCADO POR MASTER' : val.status === 'vencido' ? `⚠ CERTIFICADO VENCIDO (${cert.fechaVencimiento})` : val.status === 'por_vencer' ? `⚠ VIGENTE — POR VENCER (${cert.fechaVencimiento})` : '✓ CERTIFICADO OFICIAL AUTÉNTICO Y VIGENTE'}
             </span>
             <h3 style="font-size:1.2rem;font-weight:900;margin-top:0.45rem">${escapeHTML(cert.estudiante)}</h3>
           </div>
@@ -537,7 +563,7 @@ export function renderCertificateValidatorView(root) {
         <div class="form-grid-3" style="background:var(--bg-subtle);padding:1rem;border-radius:10px;margin-bottom:0.9rem">
           <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:700">PROGRAMA</div><div style="font-weight:800;font-size:0.85rem">${escapeHTML(cert.curso)}</div></div>
           <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:700">DOCUMENTO (DNI) / NOTA</div><div style="font-weight:800;font-size:0.85rem">DNI ${escapeHTML(cert.dni || '-')} • Nota: ${cert.nota}/20</div></div>
-          <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:700">HORAS & EMISIÓN</div><div style="font-weight:800;font-size:0.85rem">${cert.horas || 150} horas • ${escapeHTML(cert.fecha)}</div></div>
+          <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:700">HORAS, EMISIÓN & VIGENCIA</div><div style="font-weight:800;font-size:0.85rem">${cert.horas || 150}h • ${escapeHTML(cert.fecha)}${cert.fechaVencimiento ? ` (Válido hasta: ${escapeHTML(cert.fechaVencimiento)})` : ''}</div></div>
         </div>
 
         <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:0.6rem">

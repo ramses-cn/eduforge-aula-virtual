@@ -1,6 +1,6 @@
 // EduForge V6 — Nivel 1: Consola de Gobierno SaaS del Administrador Master (cesar.nieto.ore@gmail.com)
 import {
-  appState, apiAction, navigateTo, formatMoney, openModal, closeModal, showToast, escapeHTML, getCurrencyFactor
+  appState, apiAction, navigateTo, formatMoney, openModal, closeModal, showToast, escapeHTML, getCurrencyFactor, getCertValidity
 } from './state.js';
 import { openCourseBuilderSection } from './company-views.js';
 import { routeAfterLogin } from './public-views.js';
@@ -83,12 +83,16 @@ export function renderMasterConsoleView(root) {
   const body = document.getElementById('master-tab-body');
 
   if (appState.masterTab === 'dashboard') {
+    const revList = db.reviews || [];
+    const avgNps = revList.length ? (revList.reduce((s, r) => s + (Number(r.rating) || 0), 0) / revList.length).toFixed(1) : '5.0';
+    const pendingSubsCount = (db.submissions || []).filter(s => s.status === 'pendiente').length;
+    const expiringCertsMaster = certs.filter(c => ['por_vencer', 'vencido'].includes(getCertValidity(c).status)).length;
     body.innerHTML = `
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-icon green"><i class="ti ti-trending-up"></i></div><div><div class="kpi-val">${formatMoney(totalMRR)}</div><div class="kpi-lbl">MRR Suscripciones B2B</div></div></div>
         <div class="kpi-card"><div class="kpi-icon blue"><i class="ti ti-cash"></i></div><div><div class="kpi-val">${formatMoney(b2cRevenuePEN)}</div><div class="kpi-lbl">Ventas Directas B2C</div></div></div>
         <div class="kpi-card"><div class="kpi-icon amber"><i class="ti ti-license"></i></div><div><div class="kpi-val">${usedSeats} / ${totalMaxSeats}</div><div class="kpi-lbl">Cupos Clientes Usados</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon green"><i class="ti ti-users"></i></div><div><div class="kpi-val">${users.length}</div><div class="kpi-lbl">Cuentas Totales Activas</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon green"><i class="ti ti-star-filled"></i></div><div><div class="kpi-val">${avgNps}★ (${revList.length})</div><div class="kpi-lbl">NPS • ${expiringCertsMaster} cert. por vencer • ${pendingSubsCount} entrega(s)</div></div></div>
       </div>
 
       <div class="form-grid-2" style="align-items:start">
@@ -625,17 +629,20 @@ export function renderMasterConsoleView(root) {
         <div class="card-header"><h3 class="card-title"><i class="ti ti-certificate"></i> Registro Maestro y Auditoría de Certificados Emitidos (${certs.length})</h3></div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Código Oficial</th><th>Titular / DNI</th><th>Programa</th><th>Horas / Nota</th><th>Estado</th><th>Gobierno Master</th></tr></thead>
+            <thead><tr><th>Código Oficial</th><th>Titular / DNI</th><th>Programa</th><th>Horas / Nota</th><th>Estado & Vigencia</th><th>Gobierno Master</th></tr></thead>
             <tbody>
               ${certs.map(ct => {
-                const st = (ct.estado || 'vigente').toUpperCase();
+                const val = getCertValidity(ct);
                 return `
                   <tr>
                     <td><code style="font-size:0.74rem;font-weight:800;color:var(--primary)">${escapeHTML(ct.code)}</code></td>
                     <td><strong>${escapeHTML(ct.estudiante)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">DNI: ${escapeHTML(ct.dni)}</div></td>
                     <td>${escapeHTML(ct.curso)}</td>
                     <td>${ct.horas || 150}h • <strong>${ct.nota}/20</strong></td>
-                    <td><span class="badge-pill ${ct.estado === 'vigente' ? 'badge-ok' : 'badge-err'}">${st}</span></td>
+                    <td>
+                      <span class="badge-pill ${val.badgeClass}">${escapeHTML(val.label)}</span>
+                      ${ct.fechaVencimiento ? `<div style="font-size:0.7rem;color:var(--text-muted);margin-top:0.2rem">Vence: ${escapeHTML(ct.fechaVencimiento)}</div>` : ''}
+                    </td>
                     <td>
                       <div style="display:flex;gap:0.4rem;align-items:center">
                         <button class="btn btn-sm ${ct.estado === 'vigente' ? 'btn-danger' : 'btn-primary'}" data-rev-cert="${escapeHTML(ct.code)}">

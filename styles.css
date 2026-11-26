@@ -738,13 +738,14 @@ h1, h2, h3, h4, .brand-name {
   inset: 0;
   background: rgba(6, 20, 16, 0.58);
   backdrop-filter: blur(5px);
-  z-index: 100;
+  z-index: 1000;
   display: none;
   align-items: center;
   justify-content: center;
   padding: 1rem;
 }
 .modal-overlay.open { display: flex; }
+body:has(.modal-overlay.open) .video-stage iframe { visibility: hidden; }
 @keyframes modalIn {
   from { opacity: 0; transform: translateY(10px) scale(0.98); }
   to { opacity: 1; transform: none; }
@@ -800,7 +801,7 @@ h1, h2, h3, h4, .brand-name {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  z-index: 200;
+  z-index: 1200;
 }
 .toast {
   background: var(--bg-surface);

@@ -33,7 +33,13 @@ async function boot() {
     return;
   }
 
-  appState.view = appState.user ? getEffectiveHomeView(appState.user) : 'public-catalog';
+  const verifyParam = new URLSearchParams(window.location.search).get('verify');
+  if (verifyParam && verifyParam.trim()) {
+    appState.certQuery = verifyParam.trim().toUpperCase();
+    appState.view = 'validator';
+  } else {
+    appState.view = appState.user ? getEffectiveHomeView(appState.user) : 'public-catalog';
+  }
 
   document.getElementById('modal-close-x').onclick = closeModal;
   document.getElementById('modal-overlay').addEventListener('click', e => {
