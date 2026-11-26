@@ -1,6 +1,6 @@
-// EduForge V5 — Nivel 2: Portal Cuentas Empresas (RR.HH. / Administración Corporativa B2B + Colaboradores / Instructores)
+// EduForge V6 — Nivel 2: Portal Cuentas Empresas (RR.HH. / Administración Corporativa B2B + Colaboradores / Instructores)
 import {
-  appState, apiAction, formatMoney, getCourseProgress, openModal, closeModal, showToast, escapeHTML
+  appState, apiAction, navigateTo, formatMoney, getCourseProgress, openModal, closeModal, showToast, escapeHTML
 } from './state.js';
 import { generateCertificatePDF, generateQuotePDF, generateCompanyAuditPDF } from './pdf-generators.js';
 import {
@@ -50,40 +50,42 @@ export function renderCompanyPortalView(root) {
         { id: 'overview', icon: 'ti ti-chart-bar', label: 'Vista Académica' }
       ]
     : [
-        { id: 'overview', icon: 'ti ti-chart-bar', label: '1. Cumplimiento & Cupos' },
-        { id: 'clients', icon: 'ti ti-users-group', label: `2. Clientes / Personal (${clients.length}/${company.maxClients})` },
-        { id: 'courses', icon: 'ti ti-books', label: '3. Cursos & Clases' },
-        { id: 'staff', icon: 'ti ti-chalkboard', label: `4. Instructores (${staff.length}/${company.maxStaff})` },
-        { id: 'quotes', icon: 'ti ti-license', label: '5. Ampliar Licencias B2B' },
-        { id: 'audit', icon: 'ti ti-palette', label: '6. Certificados & Marca' }
+        { id: 'overview', icon: 'ti ti-chart-bar', label: 'Cumplimiento' },
+        { id: 'clients', icon: 'ti ti-users-group', label: `Clientes (${clients.length}/${company.maxClients})` },
+        { id: 'courses', icon: 'ti ti-books', label: 'Cursos & Clases' },
+        { id: 'staff', icon: 'ti ti-chalkboard', label: `Instructores (${staff.length}/${company.maxStaff})` },
+        { id: 'quotes', icon: 'ti ti-license', label: 'Ampliar Licencias' },
+        { id: 'audit', icon: 'ti ti-palette', label: 'Certificados & Marca' }
       ];
 
   root.innerHTML = `
-    <div class="hero-banner" style="padding:1.55rem 2rem">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:1.25rem;flex-wrap:wrap">
-        <div>
-          <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.35rem">
-            <span class="badge-pill" style="background:rgba(163,230,53,0.22);color:#d9f99d">${escapeHTML(company.plan)}</span>
-            <span class="badge-pill ${company.status === 'activa' ? 'badge-ok' : 'badge-warn'}" style="background:rgba(255,255,255,0.16);color:#fff">Licencia ${escapeHTML((company.status || 'activa').toUpperCase())} • Vence ${escapeHTML(company.licenseEnd)}</span>
+    ${appState.companyTab === 'overview' ? `
+      <div class="hero-banner" style="padding:1.55rem 2rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1.25rem;flex-wrap:wrap">
+          <div>
+            <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.35rem">
+              <span class="badge-pill" style="background:rgba(163,230,53,0.22);color:#d9f99d">${escapeHTML(company.plan)}</span>
+              <span class="badge-pill ${company.status === 'activa' ? 'badge-ok' : 'badge-warn'}" style="background:rgba(255,255,255,0.16);color:#fff">Licencia ${escapeHTML((company.status || 'activa').toUpperCase())} • Vence ${escapeHTML(company.licenseEnd)}</span>
+            </div>
+            <h2 style="font-size:1.55rem;font-weight:900">${escapeHTML(company.nombre)} <span style="font-weight:500;font-size:0.95rem;opacity:0.8">(RUC: ${escapeHTML(company.ruc)})</span></h2>
+            <p style="font-size:0.84rem;color:rgba(255,255,255,0.82)">${escapeHTML(company.acreditacion)}</p>
           </div>
-          <h2 style="font-size:1.55rem;font-weight:900">${escapeHTML(company.nombre)} <span style="font-weight:500;font-size:0.95rem;opacity:0.8">(RUC: ${escapeHTML(company.ruc)})</span></h2>
-          <p style="font-size:0.84rem;color:rgba(255,255,255,0.82)">${escapeHTML(company.acreditacion)}</p>
-        </div>
 
-        <div style="min-width:250px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.18);padding:0.9rem 1.1rem;border-radius:12px">
-          <div style="display:flex;justify-content:space-between;font-size:0.76rem;font-weight:800;margin-bottom:0.35rem">
-            <span>CUPOS HABILITADOS POR MASTER</span>
-            <span style="color:${atLimit ? '#fca5a5' : '#a3e635'}">${clients.length} / ${company.maxClients} clientes</span>
-          </div>
-          <div class="progress-track" style="background:rgba(255,255,255,0.2)">
-            <div class="progress-fill" style="width:${seatPct}%;background:${atLimit ? '#ef4444' : '#a3e635'}"></div>
-          </div>
-          <div style="font-size:0.7rem;color:rgba(255,255,255,0.78);margin-top:0.35rem">
-            ${atLimit ? '⚠ Has alcanzado el 100% de tu cuota de clientes.' : `Disponibles: ${company.maxClients - clients.length} licencias activas`}
+          <div style="min-width:250px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.18);padding:0.9rem 1.1rem;border-radius:12px">
+            <div style="display:flex;justify-content:space-between;font-size:0.76rem;font-weight:800;margin-bottom:0.35rem">
+              <span>CUPOS HABILITADOS POR MASTER</span>
+              <span style="color:${atLimit ? '#fca5a5' : '#a3e635'}">${clients.length} / ${company.maxClients} clientes</span>
+            </div>
+            <div class="progress-track" style="background:rgba(255,255,255,0.2)">
+              <div class="progress-fill" style="width:${seatPct}%;background:${atLimit ? '#ef4444' : '#a3e635'}"></div>
+            </div>
+            <div style="font-size:0.7rem;color:rgba(255,255,255,0.78);margin-top:0.35rem">
+              ${atLimit ? '⚠ Has alcanzado el 100% de tu cuota de clientes.' : `Disponibles: ${company.maxClients - clients.length} licencias activas`}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    ` : ''}
 
     ${atLimit && !isColabOnly ? `
       <div class="card" style="margin-bottom:1.25rem;border-left:4px solid var(--danger);background:var(--danger-soft);display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
@@ -103,9 +105,9 @@ export function renderCompanyPortalView(root) {
   `;
 
   const btnJumpSeats = document.getElementById('btn-jump-buy-seats');
-  if (btnJumpSeats) btnJumpSeats.onclick = () => { appState.companyTab = 'quotes'; renderCompanyPortalView(root); };
+  if (btnJumpSeats) btnJumpSeats.onclick = () => navigateTo('company-portal', { companyTab: 'quotes' });
   root.querySelectorAll('[data-comp-tab]').forEach(b => {
-    b.onclick = () => { appState.companyTab = b.getAttribute('data-comp-tab'); renderCompanyPortalView(root); };
+    b.onclick = () => navigateTo('company-portal', { companyTab: b.getAttribute('data-comp-tab') });
   });
 
   const body = document.getElementById('company-tab-body');

@@ -47,6 +47,10 @@ export function renderPublicCatalogView(root) {
     return 0;
   });
 
+  const hasActiveFilters = Boolean(
+    f.q || f.categoria !== 'ALL' || f.nivel !== 'ALL' || f.modalidad !== 'ALL' || f.precio !== 'ALL' || f.sort !== 'recent'
+  );
+
   root.innerHTML = `
     <div class="hero-banner">
       <div style="max-width:740px">
@@ -92,10 +96,19 @@ export function renderPublicCatalogView(root) {
       </select>
     </div>
 
-    <div style="margin-bottom:0.9rem;font-size:0.8rem;color:var(--text-muted);font-weight:700">
-      Mostrando ${filtered.length} programa(s) disponible(s)
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.65rem;flex-wrap:wrap;margin-bottom:0.9rem;font-size:0.8rem;color:var(--text-muted);font-weight:700">
+      <span>Mostrando ${filtered.length} programa(s) disponible(s)</span>
+      ${hasActiveFilters ? `<button class="btn btn-sm btn-ghost" id="btn-cat-reset"><i class="ti ti-rotate-2"></i> Limpiar filtros</button>` : ''}
     </div>
 
+    ${filtered.length === 0 ? `
+      <div class="empty-state">
+        <i class="ti ti-search-off" style="font-size:2.4rem;color:var(--text-muted)"></i>
+        <h3 style="font-size:1.05rem;font-weight:800;color:var(--text-main);margin:0.5rem 0 0.25rem">No encontramos programas con esos filtros</h3>
+        <p style="font-size:0.84rem;margin-bottom:1rem">Prueba con otra palabra clave o restablece todos los filtros activos.</p>
+        <button class="btn btn-primary btn-sm" id="btn-cat-empty-reset"><i class="ti ti-refresh"></i> Mostrar todos los programas</button>
+      </div>
+    ` : `
     <div class="courses-grid">
       ${filtered.map(c => {
         const priceObj = getEffectiveCoursePrice(c);
@@ -156,8 +169,17 @@ export function renderPublicCatalogView(root) {
           </article>
         `;
       }).join('')}
-    </div>
+    </div>`}
   `;
+
+  const resetAllFilters = () => {
+    appState.filters = { q: '', categoria: 'ALL', nivel: 'ALL', modalidad: 'ALL', precio: 'ALL', sort: 'recent' };
+    renderPublicCatalogView(root);
+  };
+  const btnReset = document.getElementById('btn-cat-reset');
+  if (btnReset) btnReset.onclick = resetAllFilters;
+  const btnEmptyReset = document.getElementById('btn-cat-empty-reset');
+  if (btnEmptyReset) btnEmptyReset.onclick = resetAllFilters;
 
   const bindFilter = (id, key) => {
     const el = document.getElementById(id);

@@ -1,6 +1,6 @@
-// EduForge V5 — Nivel 1: Consola de Gobierno SaaS del Administrador Master (cesar.nieto.ore@gmail.com)
+// EduForge V6 — Nivel 1: Consola de Gobierno SaaS del Administrador Master (cesar.nieto.ore@gmail.com)
 import {
-  appState, apiAction, formatMoney, openModal, closeModal, showToast, escapeHTML, getCurrencyFactor
+  appState, apiAction, navigateTo, formatMoney, openModal, closeModal, showToast, escapeHTML, getCurrencyFactor
 } from './state.js';
 import { openCourseBuilderSection } from './company-views.js';
 import { routeAfterLogin } from './public-views.js';
@@ -24,27 +24,29 @@ export function renderMasterConsoleView(root) {
   const pendingQuotesCount = quotes.filter(q => q.estado === 'pendiente').length;
 
   const tabs = [
-    { id: 'dashboard', icon: 'ti ti-crown', label: '1. Gobierno & MRR' },
-    { id: 'companies', icon: 'ti ti-building-skyscraper', label: `2. Empresas & Licencias (${companies.length})` },
-    { id: 'plans', icon: 'ti ti-layers-intersect', label: '3. Planes SaaS' },
-    { id: 'courses', icon: 'ti ti-books', label: `4. Catálogo Maestro (${db.courses.length})` },
-    { id: 'finance', icon: 'ti ti-coin', label: '5. Finanzas, Pedidos & Cupones' },
-    { id: 'quotes', icon: 'ti ti-file-analytics', label: `6. Lotes B2B (${pendingQuotesCount} pend.)` },
-    { id: 'certs', icon: 'ti ti-certificate', label: `7. Certificados & CIP (${certs.length})` },
-    { id: 'users', icon: 'ti ti-shield-lock', label: '8. Usuarios, Supervisión & Auditoría' }
+    { id: 'dashboard', icon: 'ti ti-crown', label: 'Dashboard & MRR' },
+    { id: 'companies', icon: 'ti ti-building-skyscraper', label: `Empresas (${companies.length})` },
+    { id: 'plans', icon: 'ti ti-layers-intersect', label: 'Planes SaaS' },
+    { id: 'courses', icon: 'ti ti-books', label: `Catálogo (${db.courses.length})` },
+    { id: 'finance', icon: 'ti ti-coin', label: 'Finanzas & IA' },
+    { id: 'quotes', icon: 'ti ti-file-analytics', label: `Lotes B2B (${pendingQuotesCount})` },
+    { id: 'certs', icon: 'ti ti-certificate', label: `Certificados (${certs.length})` },
+    { id: 'users', icon: 'ti ti-shield-lock', label: 'Usuarios & Auditoría' }
   ];
 
   root.innerHTML = `
-    <div class="hero-banner" style="padding:1.45rem 1.9rem">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
-        <div>
-          <span class="badge-pill" style="background:rgba(163,230,53,0.22);color:#d9f99d"><i class="ti ti-crown"></i> CONSOLA ADMINISTRADOR MASTER</span>
-          <h2 style="font-size:1.5rem;font-weight:900;margin-top:0.25rem">Control Global de Licencias, Empresas, Finanzas y Ecosistema</h2>
-          <p style="font-size:0.82rem;color:rgba(255,255,255,0.82)">Titular Master: <strong>${escapeHTML(appState.realUser?.email || 'cesar.nieto.ore@gmail.com')}</strong> • Persistencia activa: <strong>${appState.mode === 'disk' ? 'Disco Local (database.json)' : 'Cloud Sync'}</strong></p>
+    ${appState.masterTab === 'dashboard' ? `
+      <div class="hero-banner" style="padding:1.45rem 1.9rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+          <div>
+            <span class="badge-pill" style="background:rgba(163,230,53,0.22);color:#d9f99d"><i class="ti ti-crown"></i> CONSOLA ADMINISTRADOR MASTER</span>
+            <h2 style="font-size:1.5rem;font-weight:900;margin-top:0.25rem">Control Global de Licencias, Empresas, Finanzas y Ecosistema</h2>
+            <p style="font-size:0.82rem;color:rgba(255,255,255,0.82)">Titular Master: <strong>${escapeHTML(appState.realUser?.email || 'cesar.nieto.ore@gmail.com')}</strong> • Persistencia activa: <strong>${appState.mode === 'disk' ? 'Disco Local (database.json)' : 'Cloud Sync'}</strong></p>
+          </div>
+          <button class="btn btn-lime" id="btn-master-broadcast"><i class="ti ti-speakerphone"></i> Emitir Comunicado Global</button>
         </div>
-        <button class="btn btn-lime" id="btn-master-broadcast"><i class="ti ti-speakerphone"></i> Emitir Comunicado Global</button>
       </div>
-    </div>
+    ` : ''}
 
     <div class="pills-nav">
       ${tabs.map(t => `<button class="pill-tab ${appState.masterTab === t.id ? 'active' : ''}" data-m-tab="${t.id}"><i class="${t.icon}"></i> ${escapeHTML(t.label)}</button>`).join('')}
@@ -54,10 +56,11 @@ export function renderMasterConsoleView(root) {
   `;
 
   root.querySelectorAll('[data-m-tab]').forEach(b => {
-    b.onclick = () => { appState.masterTab = b.getAttribute('data-m-tab'); renderMasterConsoleView(root); };
+    b.onclick = () => navigateTo('master-console', { masterTab: b.getAttribute('data-m-tab') });
   });
 
-  document.getElementById('btn-master-broadcast').onclick = () => {
+  const btnBroadcast = document.getElementById('btn-master-broadcast');
+  if (btnBroadcast) btnBroadcast.onclick = () => {
     openModal(`
       <h3 style="font-size:1.18rem;font-weight:900;margin-bottom:0.85rem"><i class="ti ti-speakerphone"></i> Publicar Comunicado Oficial en Toda la Plataforma</h3>
       <div class="form-group"><label>Título del Comunicado *</label><input type="text" class="form-control" id="ann-title" placeholder="Ej: Nuevas Acreditaciones ISO 2027 Disponibles"></div>
@@ -131,7 +134,7 @@ export function renderMasterConsoleView(root) {
         </div>
       </div>
     `;
-    document.getElementById('btn-dash-go-comp').onclick = () => { appState.masterTab = 'companies'; renderMasterConsoleView(root); };
+    document.getElementById('btn-dash-go-comp').onclick = () => navigateTo('master-console', { masterTab: 'companies' });
     return;
   }
 

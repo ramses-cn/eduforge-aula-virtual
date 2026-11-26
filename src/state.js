@@ -1,4 +1,4 @@
-// EduForge V5 — Shared Reactive State, API Dispatcher, Currency & Escaping Utilities
+// EduForge V6 — Shared Reactive State, API Dispatcher, Currency & Escaping Utilities
 
 export const appState = {
   mode: 'disk',
@@ -11,7 +11,7 @@ export const appState = {
   activeLessonId: null,
   activeEvalId: null,
   classroomTab: 'about',
-  masterTab: 'companies',
+  masterTab: 'dashboard',
   companyTab: 'overview',
   cart: loadSafeCart(),
   theme: localStorage.getItem('eduforge_v5_theme') || 'light',
@@ -24,7 +24,8 @@ export const appState = {
     sort: 'recent'
   },
   orderFilter: 'ALL',
-  certQuery: ''
+  certQuery: '',
+  myCertQuery: ''
 };
 
 function loadSafeCart() {

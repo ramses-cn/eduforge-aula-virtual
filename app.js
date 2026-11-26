@@ -1,4 +1,4 @@
-// EduForge Enterprise V5 — Main Application Router & Shell Controller
+// EduForge Enterprise V6 — Main Application Router & Shell Controller
 import './api-fallback.js';
 import {
   appState, onStateChange, refreshBootstrap, apiAction, navigateTo,
@@ -52,6 +52,16 @@ async function boot() {
     showToast('Has regresado a la Consola Administrador Master.');
     navigateTo('master-console', { masterTab: 'companies' });
   };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeModal();
+      if (profilePopoverOpen) {
+        profilePopoverOpen = false;
+        const pop = document.getElementById('user-popover');
+        if (pop) pop.style.display = 'none';
+      }
+    }
+  });
   document.addEventListener('click', e => {
     if (!e.target.closest('#profile-chip-wrap') && profilePopoverOpen) {
       profilePopoverOpen = false;
@@ -247,11 +257,15 @@ function renderTopbar() {
   const firstNom = escapeHTML((u?.nombre || 'Usuario').split(' ')[0]);
   const firstApe = escapeHTML((u?.apellido || '').split(' ')[0]);
 
+  const canBuy = !u || (u.rol === 'estudiante' && !(u.b2b && u.b2b.habilitarPrecios === false));
+
   right.innerHTML = `
-    <button class="btn-icon" id="tb-cart-btn" title="Carrito de Matrícula">
-      <i class="ti ti-shopping-cart"></i>
-      ${appState.cart.length > 0 ? `<span class="cart-dot">${appState.cart.length}</span>` : ''}
-    </button>
+    ${canBuy ? `
+      <button class="btn-icon" id="tb-cart-btn" title="Carrito de Matrícula">
+        <i class="ti ti-shopping-cart"></i>
+        ${appState.cart.length > 0 ? `<span class="cart-dot">${appState.cart.length}</span>` : ''}
+      </button>
+    ` : ''}
 
     <button class="btn-icon" id="tb-theme-btn" title="Cambiar Tema Claro / Oscuro">
       <i class="ti ${appState.theme === 'dark' ? 'ti-sun' : 'ti-moon'}"></i>
@@ -288,7 +302,8 @@ function renderTopbar() {
   `;
 
   document.getElementById('tb-theme-btn').onclick = toggleTheme;
-  document.getElementById('tb-cart-btn').onclick = openCartDrawerModal;
+  const cartBtn = document.getElementById('tb-cart-btn');
+  if (cartBtn) cartBtn.onclick = openCartDrawerModal;
 
   if (!u) {
     document.getElementById('tb-login-btn').onclick = () => openAuthModal('login');

@@ -1,4 +1,4 @@
-// EduForge V5 — Nivel 3: Portal Clientes / Estudiantes (Dashboard, Mis Cursos, Aula Virtual Pro 3 Zonas, Mis Pedidos, Mis Certificados + Bóveda, Mi Perfil)
+// EduForge V6 — Nivel 3: Portal Clientes / Estudiantes (Dashboard, Mis Cursos, Aula Virtual Pro 3 Zonas, Mis Pedidos, Mis Certificados + Bóveda, Mi Perfil)
 import {
   appState, apiAction, navigateTo, getCourseProgress, openModal, closeModal, showToast, escapeHTML
 } from './state.js';
@@ -422,56 +422,68 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
     }
     const msgs = classroomChatHistory[kitKey];
 
+    const formatChatText = (raw) => escapeHTML(raw)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+
     panel.innerHTML = `
-      <div class="form-grid-2" style="align-items:start;gap:1.1rem">
+      <div style="display:flex;flex-direction:column;gap:1.25rem">
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.65rem;flex-wrap:wrap">
             <h4 style="font-weight:900"><i class="ti ti-cards"></i> Guía de Estudio & Flashcards Activas</h4>
             <button class="btn btn-sm btn-secondary" id="btn-gen-study-kit"><i class="ti ti-sparkles"></i> ${storedKit ? 'Regenerar con IA' : 'Generar Kit IA'}</button>
           </div>
           ${storedKit ? `
-            <div style="padding:0.85rem;border-radius:10px;background:var(--primary-soft);margin-bottom:0.8rem;font-size:0.82rem;color:var(--text-main)">
+            <div style="padding:0.85rem 1rem;border-radius:10px;background:var(--primary-soft);margin-bottom:0.8rem;font-size:0.83rem;color:var(--text-main);line-height:1.55">
               <strong style="display:block;margin-bottom:0.25rem;color:var(--primary)">Síntesis Clave de la Lección:</strong>
               ${escapeHTML(storedKit.studyNotes)}
             </div>
             <div style="display:flex;flex-direction:column;gap:0.55rem">
               ${(storedKit.flashcards || []).map((fc, i) => `
-                <div class="flashcard-box" data-fc-idx="${i}" style="padding:0.8rem 0.95rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page);cursor:pointer">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
-                    <strong style="font-size:0.83rem">${i + 1}. ${escapeHTML(fc.front)}</strong>
-                    <span class="badge-pill badge-info">Ver respuesta</span>
+                <div class="flashcard-box" data-fc-idx="${i}" style="padding:0.85rem 1rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page);cursor:pointer">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap">
+                    <strong style="font-size:0.85rem;flex:1;min-width:200px">${i + 1}. ${escapeHTML(fc.front)}</strong>
+                    <span class="badge-pill badge-info" style="white-space:nowrap">Ver respuesta</span>
                   </div>
-                  <div class="fc-back" style="display:none;margin-top:0.55rem;padding-top:0.55rem;border-top:1px dashed var(--border);font-size:0.81rem;color:var(--primary);font-weight:700">${escapeHTML(fc.back)}</div>
+                  <div class="fc-back" style="display:none;margin-top:0.55rem;padding-top:0.55rem;border-top:1px dashed var(--border);font-size:0.82rem;color:var(--primary);font-weight:700">${escapeHTML(fc.back)}</div>
                 </div>
               `).join('')}
             </div>
           ` : `<div style="padding:1rem;border:1px dashed var(--border);border-radius:10px;color:var(--text-muted);font-size:0.82rem">Presiona "Generar Kit IA" para sintetizar esta clase y obtener tarjetas de repaso activo.</div>`}
         </div>
 
-        <div style="border:1px solid var(--border);border-radius:12px;padding:0.95rem;background:var(--bg-page)">
+        <div style="border:1px solid var(--border);border-radius:12px;padding:1rem;background:var(--bg-page)">
           <h4 style="font-weight:900;margin-bottom:0.55rem"><i class="ti ti-sparkles"></i> Tutor IA Contextual de la Clase</h4>
           <div id="tutor-chat-log" style="display:flex;flex-direction:column;gap:0.55rem;max-height:280px;overflow-y:auto;margin-bottom:0.75rem;padding-right:0.25rem">
             ${msgs.map(m => `
-              <div style="padding:0.65rem 0.8rem;border-radius:10px;font-size:0.81rem;line-height:1.45;${m.role === 'user' ? 'background:var(--primary);color:#fff;align-self:flex-end;max-width:88%' : 'background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);max-width:94%'}">
-                <div style="white-space:pre-line">${escapeHTML(m.text)}</div>
+              <div style="padding:0.7rem 0.9rem;border-radius:10px;font-size:0.82rem;line-height:1.5;${m.role === 'user' ? 'background:var(--primary);color:#fff;align-self:flex-end;max-width:85%' : 'background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);max-width:92%'}">
+                <div style="white-space:pre-line">${formatChatText(m.text)}</div>
               </div>
             `).join('')}
           </div>
-          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.55rem">
-            ${['¿Qué entra en la evaluación?', 'Resume las normas clave', 'Dame un caso práctico'].map(q => `<button type="button" class="btn btn-sm btn-secondary tutor-quick" data-tq="${escapeHTML(q)}" style="font-size:0.72rem">${escapeHTML(q)}</button>`).join('')}
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.6rem">
+            ${['¿Qué entra en la evaluación?', 'Resume las normas clave', 'Dame un caso práctico'].map(q => `<button type="button" class="btn btn-sm btn-secondary tutor-quick" data-tq="${escapeHTML(q)}" style="font-size:0.74rem">${escapeHTML(q)}</button>`).join('')}
           </div>
-          <div style="display:flex;gap:0.45rem">
-            <input type="text" class="form-control" id="tutor-chat-input" placeholder="Consulta al Tutor IA sobre esta sesión...">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-tutor-send"><i class="ti ti-send"></i></button>
+          <div style="display:flex;gap:0.5rem">
+            <input type="text" class="form-control" id="tutor-chat-input" placeholder="Consulta al Tutor IA sobre esta sesión y presiona Enter...">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-tutor-send" title="Enviar consulta"><i class="ti ti-send"></i></button>
           </div>
         </div>
       </div>
     `;
 
+    const chatLogEl = document.getElementById('tutor-chat-log');
+    if (chatLogEl) chatLogEl.scrollTop = chatLogEl.scrollHeight;
+
     panel.querySelectorAll('.flashcard-box').forEach(box => {
       box.onclick = () => {
         const back = box.querySelector('.fc-back');
-        if (back) back.style.display = back.style.display === 'none' ? 'block' : 'none';
+        const pill = box.querySelector('.badge-pill');
+        if (back) {
+          const opening = back.style.display === 'none';
+          back.style.display = opening ? 'block' : 'none';
+          if (pill) pill.textContent = opening ? 'Ocultar respuesta' : 'Ver respuesta';
+        }
       };
     });
     document.getElementById('btn-gen-study-kit').onclick = async () => {
@@ -501,6 +513,12 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       renderClassroomProView(root);
     };
     document.getElementById('btn-tutor-send').onclick = () => sendTutorPrompt();
+    document.getElementById('tutor-chat-input').onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendTutorPrompt();
+      }
+    };
     panel.querySelectorAll('.tutor-quick').forEach(b => {
       b.onclick = () => sendTutorPrompt(b.getAttribute('data-tq'));
     });
@@ -760,13 +778,20 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         `).join('')}
       </div>
     `;
-    document.getElementById('btn-cls-comment-send').onclick = async () => {
+    const sendComment = async () => {
       const val = document.getElementById('cls-comment-input').value.trim();
       if (!val || !activeLec) return;
       try {
         await apiAction('comment.add', { courseId: course.id, leccionId: activeLec.id, contenido: val });
         renderClassroomProView(root);
       } catch (_) {}
+    };
+    document.getElementById('btn-cls-comment-send').onclick = sendComment;
+    document.getElementById('cls-comment-input').onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendComment();
+      }
     };
     return;
   }
@@ -859,9 +884,12 @@ export function renderMyCertificatesView(root) {
   const officialCerts = Object.values(appState.db?.certificates || {}).filter(c => c.email === email);
   const externalCerts = appState.db?.externalCertificates?.[email] || [];
   const allowVault = !(appState.user.b2b && appState.user.b2b.habilitarBovedaExterna === false);
-  const q = appState.certQuery.toLowerCase();
+  const q = (appState.myCertQuery || '').toLowerCase();
 
   const filteredOfficial = officialCerts.filter(c => `${c.curso} ${c.code}`.toLowerCase().includes(q));
+  const filteredExternal = allowVault
+    ? externalCerts.filter(ext => `${ext.titulo} ${ext.institucion} ${ext.archivo}`.toLowerCase().includes(q))
+    : [];
 
   root.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem">
@@ -877,9 +905,17 @@ export function renderMyCertificatesView(root) {
 
     <div style="max-width:360px;margin-bottom:1.25rem" class="search-input-wrap">
       <i class="ti ti-search"></i>
-      <input type="text" class="form-control" id="cert-q-input" placeholder="Buscar por curso o código..." value="${escapeHTML(appState.certQuery)}">
+      <input type="text" class="form-control" id="cert-q-input" placeholder="Buscar por curso o código..." value="${escapeHTML(appState.myCertQuery || '')}">
     </div>
 
+    ${filteredOfficial.length === 0 && filteredExternal.length === 0 ? `
+      <div class="empty-state" style="margin-bottom:2rem">
+        <i class="ti ti-certificate-off" style="font-size:2.4rem;color:var(--text-muted)"></i>
+        <h3 style="font-size:1.05rem;font-weight:800;color:var(--text-main);margin:0.5rem 0 0.25rem">${q ? 'Sin coincidencias en tus certificados' : 'Aún no tienes certificados emitidos'}</h3>
+        <p style="font-size:0.84rem;margin-bottom:1rem">${q ? 'Ningún certificado oficial ni externo coincide con tu búsqueda actual.' : 'Completa y aprueba un programa para generar tu certificado oficial o sube un diploma externo a tu bóveda.'}</p>
+        ${q ? `<button class="btn btn-primary btn-sm" id="btn-cert-reset"><i class="ti ti-refresh"></i> Limpiar búsqueda</button>` : ''}
+      </div>
+    ` : `
     <div class="courses-grid" style="margin-bottom:2rem">
       ${filteredOfficial.map(cert => {
         const course = appState.db.courses.find(c => c.id === cert.cursoId);
@@ -908,7 +944,7 @@ export function renderMyCertificatesView(root) {
         `;
       }).join('')}
 
-      ${allowVault ? externalCerts.map(ext => `
+      ${allowVault ? filteredExternal.map(ext => `
         <div class="course-card">
           <div class="course-card-body">
             <div style="display:flex;justify-content:space-between;align-items:center">
@@ -922,11 +958,14 @@ export function renderMyCertificatesView(root) {
           </div>
         </div>
       `).join('') : ''}
-    </div>
+    </div>`}
   `;
 
+  const btnCertReset = document.getElementById('btn-cert-reset');
+  if (btnCertReset) btnCertReset.onclick = () => { appState.myCertQuery = ''; renderMyCertificatesView(root); };
+
   document.getElementById('cert-q-input').oninput = e => {
-    appState.certQuery = e.target.value;
+    appState.myCertQuery = e.target.value;
     renderMyCertificatesView(root);
     const inp = document.getElementById('cert-q-input');
     inp.focus();
