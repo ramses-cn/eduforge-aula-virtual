@@ -80,8 +80,8 @@ export function renderCompanyPortalView(root) {
             <p style="font-size:0.84rem;color:rgba(255,255,255,0.82)">${escapeHTML(company.acreditacion)}</p>
           </div>
 
-          <div style="min-width:250px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.18);padding:0.9rem 1.1rem;border-radius:12px">
-            <div style="display:flex;justify-content:space-between;font-size:0.76rem;font-weight:800;margin-bottom:0.35rem">
+          <div style="min-width:265px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.18);padding:0.9rem 1.1rem;border-radius:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;font-size:0.76rem;font-weight:800;margin-bottom:0.35rem">
               <span>CUPOS HABILITADOS POR MASTER</span>
               <span style="color:${atLimit ? '#fca5a5' : '#a3e635'}">${clients.length} / ${company.maxClients} clientes</span>
             </div>
@@ -819,7 +819,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
       .slice(0, 5);
 
     openModal(`
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.9rem">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;padding-right:2.6rem;margin-bottom:0.9rem">
         <div>
           <h3 style="font-size:1.18rem;font-weight:900">Analítica de Cohorte & Acta CSV</h3>
           <p style="font-size:0.8rem;color:var(--text-muted)">${escapeHTML(selectedCourse.titulo)}${!isMaster ? ` • Vista filtrada a tu organización` : ''}</p>
@@ -847,18 +847,18 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
       ` : ''}
 
       <div class="table-wrap" style="max-height:42vh;overflow:auto">
-        <table class="data-table">
+        <table class="data-table" style="font-size:0.78rem">
           <thead><tr><th>Estudiante</th><th>DNI</th><th>Origen</th><th>Avance</th><th>Nota Prom.</th><th>Estado / Vigencia</th><th>Certificado</th></tr></thead>
           <tbody>
             ${cohortRows.length === 0 ? `<tr><td colspan="7" style="color:var(--text-muted)">Sin alumnos matriculados en esta cohorte.</td></tr>` : cohortRows.map(r => `
               <tr>
-                <td><strong>${escapeHTML(r.nombre)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">${escapeHTML(r.email)}</div></td>
+                <td><strong>${escapeHTML(r.nombre)}</strong><div style="font-size:0.71rem;color:var(--text-muted)">${escapeHTML(r.email)}</div></td>
                 <td>${escapeHTML(r.dni)}</td>
                 <td><span class="badge-pill badge-info">${escapeHTML(r.origen)}</span></td>
                 <td>${r.pct}%</td>
                 <td><strong>${r.nota}/20</strong></td>
                 <td>${escapeHTML(r.estado)}</td>
-                <td><code style="font-size:0.72rem">${escapeHTML(r.certCode)}</code></td>
+                <td><code style="font-size:0.7rem;word-break:break-all">${escapeHTML(r.certCode)}</code></td>
               </tr>
             `).join('')}
           </tbody>

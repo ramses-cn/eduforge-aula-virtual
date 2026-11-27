@@ -244,10 +244,12 @@ export function openModal(html, wide = false) {
   card.classList.toggle('wide', wide);
   body.innerHTML = html;
   overlay.classList.add('open');
+  document.body.classList.add('has-modal-open');
 }
 
 export function closeModal() {
   document.getElementById('modal-overlay').classList.remove('open');
+  document.body.classList.remove('has-modal-open');
 }
 
 export function showToast(message, type = 'success') {

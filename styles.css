@@ -663,9 +663,7 @@ h1, h2, h3, h4, .brand-name {
 /* Admin Pills Navigation */
 .pills-nav {
   display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
   gap: 0.35rem;
   margin-bottom: 1.25rem;
   padding: 0.35rem;
@@ -745,7 +743,8 @@ h1, h2, h3, h4, .brand-name {
   padding: 1rem;
 }
 .modal-overlay.open { display: flex; }
-body:has(.modal-overlay.open) .video-stage iframe { visibility: hidden; }
+body.has-modal-open .video-stage iframe,
+body:has(.modal-overlay.open) .video-stage iframe { display: none !important; }
 @keyframes modalIn {
   from { opacity: 0; transform: translateY(10px) scale(0.98); }
   to { opacity: 1; transform: none; }
@@ -763,7 +762,7 @@ body:has(.modal-overlay.open) .video-stage iframe { visibility: hidden; }
   box-shadow: var(--shadow-lg);
 }
 .modal-overlay.open .modal-card { animation: modalIn 0.18s ease-out; }
-.modal-card.wide { max-width: 760px; }
+.modal-card.wide { max-width: 860px; }
 .modal-close-x {
   position: absolute;
   top: 1rem;
