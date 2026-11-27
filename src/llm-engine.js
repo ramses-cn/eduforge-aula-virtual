@@ -1,7 +1,8 @@
-// EduForge V6 — Hybrid LLM Engine (Live Gemini/OpenAI/DeepSeek/OpenRouter + Domain-Aware Expert Engine Fallback)
+// EduForge Enterprise V8 — Hybrid LLM Engine (Edge Function + Live Gemini/OpenAI/DeepSeek/OpenRouter + Expert Engine Fallback)
 // Inspired by ramses-cn/Evaluaciones- (geminiService.ts), AI_Learning_Management_System (prompts.js) & llm-generated-rubrics
 
 import { appState } from './state.js';
+import { invokeEdgeLLM } from './supabase-client.js';
 
 function getLLMConfig() {
   const cfg = appState.db?.settings?.llm || {};
@@ -13,6 +14,10 @@ function getLLMConfig() {
 }
 
 async function callConfiguredLLM(systemPrompt, userPrompt, expectJson = false) {
+  const edgeRes = await invokeEdgeLLM({ systemPrompt, userPrompt, expectJson });
+  if (edgeRes?.text) {
+    return { text: edgeRes.text, source: edgeRes.source || 'edge-llm' };
+  }
   const { provider, model, apiKey } = getLLMConfig();
   if (!apiKey || provider === 'expert-local') return null;
 

@@ -4,13 +4,14 @@ import path from 'node:path';
 
 function copyDatabasePlugin() {
   return {
-    name: 'copy-database-json',
+    name: 'copy-static-public-assets',
     closeBundle() {
-      const src = path.resolve(process.cwd(), 'database.json');
       const destDir = path.resolve(process.cwd(), 'dist');
-      if (fs.existsSync(src) && fs.existsSync(destDir)) {
-        fs.copyFileSync(src, path.join(destDir, 'database.json'));
-      }
+      if (!fs.existsSync(destDir)) return;
+      ['database.json', 'favicon.svg', 'manifest.webmanifest'].forEach(file => {
+        const src = path.resolve(process.cwd(), file);
+        if (fs.existsSync(src)) fs.copyFileSync(src, path.join(destDir, file));
+      });
     }
   };
 }

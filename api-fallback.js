@@ -1,17 +1,55 @@
-// EduForge Enterprise V7 — Unified Business Logic & Persistence Engine
-// Works identically against local disk (/api/db on server.ps1) and Cloud/Vite/Lovable (database.json + localStorage)
+// EduForge Enterprise V8 — Unified Business Logic & Persistence Engine
+// Works identically against local disk (/api/db on server.ps1), Cloud/Vite/Lovable (database.json + localStorage) and Supabase
 
 (function () {
   const originalFetch = window.fetch.bind(window);
-  const STORAGE_KEY = 'eduforge_v7_cloud_db';
+  const STORAGE_KEY = 'eduforge_v8_cloud_db';
+  const LEGACY_STORAGE_KEYS = ['eduforge_v7_cloud_db'];
   const SESSION_EMAIL_KEY = 'eduforge_v5_email';
   const IMPERSONATE_EMAIL_KEY = 'eduforge_v5_impersonate';
 
   let dbCache = null;
   let storageMode = null;
 
+  function safeLocalGet(k) {
+    try { return localStorage.getItem(k); } catch { return null; }
+  }
+  function safeLocalSet(k, v) {
+    try { localStorage.setItem(k, v); return true; } catch { return false; }
+  }
+  function safeLocalRemove(k) {
+    try { localStorage.removeItem(k); } catch {}
+  }
+
+  function sanitizeCleanUrl(raw, { allowData = false, embedOnly = false } = {}) {
+    const s = String(raw || '').trim();
+    if (!s || s === '#') return '';
+    const lower = s.toLowerCase();
+    if (lower.startsWith('javascript:') || lower.startsWith('vbscript:') || lower.startsWith('data:text/html') || lower.startsWith('data:image/svg+xml')) {
+      return '';
+    }
+    if (embedOnly) {
+      let n = s;
+      const ytW = s.match(/^https?:\/\/(?:www\.)?youtube\.com\/watch\?(?:.*&)?v=([A-Za-z0-9_-]{6,})/i);
+      const ytS = s.match(/^https?:\/\/youtu\.be\/([A-Za-z0-9_-]{6,})/i);
+      const vim = s.match(/^https?:\/\/(?:www\.)?vimeo\.com\/(\d+)/i);
+      if (ytW) n = `https://www.youtube.com/embed/${ytW[1]}`;
+      else if (ytS) n = `https://www.youtube.com/embed/${ytS[1]}`;
+      else if (vim) n = `https://player.vimeo.com/video/${vim[1]}`;
+      const allowedEmbed = ['https://www.youtube.com/embed/', 'https://www.youtube-nocookie.com/embed/', 'https://player.vimeo.com/video/', 'https://www.loom.com/embed/'];
+      return allowedEmbed.some(p => n.startsWith(p)) ? n : '';
+    }
+    if (lower.startsWith('data:')) {
+      if (!allowData) return '';
+      const allowedData = ['data:application/pdf;', 'data:image/png;', 'data:image/jpeg;', 'data:image/webp;', 'data:text/csv;', 'data:text/plain;', 'data:application/vnd.openxmlformats-officedocument.', 'data:application/vnd.ms-excel;', 'data:application/msword;'];
+      return allowedData.some(p => lower.startsWith(p)) ? s : '';
+    }
+    return (lower.startsWith('https://') || lower.startsWith('http://')) ? s : '';
+  }
+
   async function detectModeAndLoad() {
-    if (storageMode !== 'cloud') {
+    const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    if (storageMode !== 'cloud' && isLocalHost) {
       try {
         const res = await originalFetch('/api/db', { cache: 'no-store' });
         const ct = res.headers.get('content-type') || '';
@@ -28,7 +66,7 @@
     }
 
     storageMode = 'cloud';
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = safeLocalGet(STORAGE_KEY) || LEGACY_STORAGE_KEYS.map(safeLocalGet).find(Boolean);
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -40,27 +78,43 @@
     }
 
     if (dbCache) return dbCache;
-    const seedRes = await originalFetch('./database.json', { cache: 'no-store' });
+    const seedUrl = new URL('database.json', document.baseURI || window.location.origin).href;
+    const seedRes = await originalFetch(seedUrl, { cache: 'no-store' });
     dbCache = await seedRes.json();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(dbCache));
+    safeLocalSet(STORAGE_KEY, JSON.stringify(dbCache));
     return dbCache;
   }
 
   async function persistDB(db) {
-    dbCache = db;
+    const prevSerialized = dbCache ? JSON.stringify(dbCache) : null;
     if (storageMode === 'disk') {
       try {
-        await originalFetch('/api/db', {
+        const postRes = await originalFetch('/api/db', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json; charset=utf-8' },
           body: JSON.stringify(db, null, 2)
         });
+        if (!postRes.ok) {
+          throw new Error(`HTTP ${postRes.status}`);
+        }
+        dbCache = db;
+        return { ok: true };
       } catch (e) {
         console.warn('Fallback to localStorage persistence:', e);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        if (!safeLocalSet(STORAGE_KEY, JSON.stringify(db))) {
+          if (prevSerialized) dbCache = JSON.parse(prevSerialized);
+          return { ok: false, error: 'Capacidad de almacenamiento local llena. Usa un enlace Drive o conecta Supabase Storage.' };
+        }
+        dbCache = db;
+        return { ok: true };
       }
     } else {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      if (!safeLocalSet(STORAGE_KEY, JSON.stringify(db))) {
+        if (prevSerialized) dbCache = JSON.parse(prevSerialized);
+        return { ok: false, error: 'Capacidad de almacenamiento local llena. Usa un enlace Drive o conecta Supabase Storage.' };
+      }
+      dbCache = db;
+      return { ok: true };
     }
   }
 
@@ -80,7 +134,7 @@
   }
 
   function getSessionEmails() {
-    let realEmail = localStorage.getItem(SESSION_EMAIL_KEY) || null;
+    let realEmail = safeLocalGet(SESSION_EMAIL_KEY) || null;
     if (!realEmail) {
       const cookies = document.cookie.split(';');
       for (const c of cookies) {
@@ -88,18 +142,19 @@
         if (k === 'user_email' && v) realEmail = decodeURIComponent(v);
       }
     }
-    const impersonateEmail = localStorage.getItem(IMPERSONATE_EMAIL_KEY) || null;
+    const impersonateEmail = safeLocalGet(IMPERSONATE_EMAIL_KEY) || null;
     return { realEmail, impersonateEmail };
   }
 
   function setSessionEmail(email) {
+    const secFlag = window.location.protocol === 'https:' ? '; Secure' : '';
     if (email) {
-      localStorage.setItem(SESSION_EMAIL_KEY, email);
-      document.cookie = `user_email=${encodeURIComponent(email)}; Path=/; Max-Age=86400; SameSite=Lax`;
+      safeLocalSet(SESSION_EMAIL_KEY, email);
+      document.cookie = `user_email=${encodeURIComponent(email)}; Path=/; Max-Age=86400; SameSite=Lax${secFlag}`;
     } else {
-      localStorage.removeItem(SESSION_EMAIL_KEY);
-      localStorage.removeItem(IMPERSONATE_EMAIL_KEY);
-      document.cookie = 'user_email=; Path=/; Max-Age=0';
+      safeLocalRemove(SESSION_EMAIL_KEY);
+      safeLocalRemove(IMPERSONATE_EMAIL_KEY);
+      document.cookie = `user_email=; Path=/; Max-Age=0${secFlag}`;
     }
   }
 
@@ -108,6 +163,12 @@
       status,
       headers: { 'Content-Type': 'application/json; charset=utf-8' }
     });
+  }
+
+  async function saveOrQuotaErr(db) {
+    const res = await persistDB(db);
+    if (!res.ok) return jsonRes({ error: res.error }, 413);
+    return null;
   }
 
   function isAIEnabledForUser(db, user) {
@@ -120,12 +181,33 @@
 
   function enrichUser(db, user) {
     if (!user) return null;
-    const b2b = user.b2bId && db.b2b[user.b2bId] ? db.b2b[user.b2bId] : null;
-    return { ...user, b2b, aiEnabled: isAIEnabledForUser(db, user) };
+    const { password: _pw, ...safeUser } = user;
+    const b2b = safeUser.b2bId && db.b2b[safeUser.b2bId] ? db.b2b[safeUser.b2bId] : null;
+    return { ...safeUser, b2b, aiEnabled: isAIEnabledForUser(db, safeUser) };
+  }
+
+  function sanitizeDbForClient(db, realUser) {
+    const clone = JSON.parse(JSON.stringify(db));
+    const isMaster = realUser && realUser.rol === 'master';
+    clone.users = (clone.users || []).map(u => {
+      const { password: _pw, ...safeU } = u;
+      return safeU;
+    });
+    if (!isMaster) {
+      if (clone.settings?.llm?.apiKey) clone.settings.llm.apiKey = '';
+      clone.coupons = [];
+    }
+    return clone;
   }
 
   function randomSHA256() {
-    return 'SHA-256: ' + Array.from({ length: 32 }, () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0')).join('');
+    const buf = new Uint8Array(32);
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      window.crypto.getRandomValues(buf);
+    } else {
+      for (let i = 0; i < 32; i++) buf[i] = Math.floor(Math.random() * 256);
+    }
+    return 'SHA-256: ' + Array.from(buf, b => b.toString(16).padStart(2, '0')).join('');
   }
 
   function issueCertificateIfEligible(db, user, course, enrollment) {
@@ -193,7 +275,8 @@
       const user = db.users.find(u => u.email.toLowerCase() === emailNorm);
       if (!user) return jsonRes({ error: 'Correo no registrado. Puedes registrarte gratis como nuevo cliente.' }, 401);
       if (user.activo === false) return jsonRes({ error: 'Esta cuenta ha sido desactivada por administración.' }, 403);
-      if (!payload.quickLogin && user.password && payload.password !== user.password) {
+      const isDemoEnv = ['localhost', '127.0.0.1'].includes(window.location.hostname) || window.location.search.includes('demo=1') || Boolean(window.__EDUFORGE_CONFIG__?.enableDemoLogin);
+      if (!(payload.quickLogin && isDemoEnv) && user.password && payload.password !== user.password) {
         return jsonRes({ error: 'Contraseña incorrecta.' }, 401);
       }
       if (user.b2bId && db.b2b[user.b2bId] && db.b2b[user.b2bId].status === 'suspendida' && user.rol !== 'master') {
@@ -286,36 +369,53 @@
     }
 
     if (type === 'student.toggleLesson') {
+      if (!activeUser) return jsonRes({ error: 'Inicia sesión.' }, 401);
       const { courseId, lessonId } = payload;
+      const enr = db.enrollments?.[activeUser.email]?.[courseId];
+      if (!enr && activeUser.rol !== 'master') {
+        return jsonRes({ error: 'No estás matriculado en este programa.' }, 403);
+      }
       db.enrollments[activeUser.email] = db.enrollments[activeUser.email] || {};
-      const enr = db.enrollments[activeUser.email][courseId] || { enrolledAt: new Date().toISOString().slice(0, 10), lecCompleted: {}, evals: {}, notes: {}, passed: false, certificateCode: null };
-      enr.lecCompleted = enr.lecCompleted || {};
-      enr.lecCompleted[lessonId] = !enr.lecCompleted[lessonId];
-      db.enrollments[activeUser.email][courseId] = enr;
+      const activeEnr = enr || { enrolledAt: new Date().toISOString().slice(0, 10), lecCompleted: {}, evals: {}, notes: {}, passed: false, certificateCode: null };
+      activeEnr.lecCompleted = activeEnr.lecCompleted || {};
+      activeEnr.lecCompleted[lessonId] = !activeEnr.lecCompleted[lessonId];
+      db.enrollments[activeUser.email][courseId] = activeEnr;
 
       const course = db.courses.find(c => c.id === courseId);
       let issuedCode = null;
-      if (course) issuedCode = issueCertificateIfEligible(db, activeUser, course, enr);
-      await persistDB(db);
-      return jsonRes({ success: true, completed: enr.lecCompleted[lessonId], certificateCode: issuedCode });
+      if (course) issuedCode = issueCertificateIfEligible(db, activeUser, course, activeEnr);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
+      return jsonRes({ success: true, completed: activeEnr.lecCompleted[lessonId], certificateCode: issuedCode });
     }
 
     if (type === 'student.saveNote') {
+      if (!activeUser) return jsonRes({ error: 'Inicia sesión.' }, 401);
       const { courseId, lessonId, note } = payload;
       if (!courseId || !lessonId) return jsonRes({ error: 'Lección no seleccionada.' }, 400);
+      const enr = db.enrollments?.[activeUser.email]?.[courseId];
+      if (!enr && activeUser.rol !== 'master') {
+        return jsonRes({ error: 'No estás matriculado en este programa.' }, 403);
+      }
       db.enrollments[activeUser.email] = db.enrollments[activeUser.email] || {};
-      const enr = db.enrollments[activeUser.email][courseId] || { enrolledAt: new Date().toISOString().slice(0, 10), lecCompleted: {}, evals: {}, notes: {}, passed: false, certificateCode: null };
-      enr.notes = enr.notes || {};
-      enr.notes[lessonId] = note;
-      db.enrollments[activeUser.email][courseId] = enr;
-      await persistDB(db);
+      const activeEnr = enr || { enrolledAt: new Date().toISOString().slice(0, 10), lecCompleted: {}, evals: {}, notes: {}, passed: false, certificateCode: null };
+      activeEnr.notes = activeEnr.notes || {};
+      activeEnr.notes[lessonId] = note;
+      db.enrollments[activeUser.email][courseId] = activeEnr;
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true });
     }
 
     if (type === 'student.submitEval') {
+      if (!activeUser) return jsonRes({ error: 'Inicia sesión.' }, 401);
       const { courseId, evalId, answers = {}, openResults = {}, tabSwitches = 0 } = payload;
       if (activeUser.b2bId && db.b2b[activeUser.b2bId] && db.b2b[activeUser.b2bId].habilitarExamenes === false) {
         return jsonRes({ error: 'Las evaluaciones están deshabilitadas para tu empresa.' }, 403);
+      }
+      const existingEnr = db.enrollments?.[activeUser.email]?.[courseId];
+      if (!existingEnr && activeUser.rol !== 'master') {
+        return jsonRes({ error: 'Debes estar matriculado en el programa para rendir evaluaciones.' }, 403);
       }
       const course = db.courses.find(c => c.id === courseId);
       if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
@@ -324,7 +424,7 @@
       const ev = mod.evaluacion;
 
       db.enrollments[activeUser.email] = db.enrollments[activeUser.email] || {};
-      const enr = db.enrollments[activeUser.email][courseId] || { enrolledAt: new Date().toISOString().slice(0, 10), lecCompleted: {}, evals: {}, notes: {}, passed: false, certificateCode: null };
+      const enr = existingEnr || { enrolledAt: new Date().toISOString().slice(0, 10), lecCompleted: {}, evals: {}, notes: {}, passed: false, certificateCode: null };
       enr.evals = enr.evals || {};
       const prev = enr.evals[evalId] || { attempts: 0, bestScore: null, passed: false };
 
@@ -419,10 +519,13 @@
     if (type === 'student.submitAssignment') {
       if (!activeUser) return jsonRes({ error: 'Inicia sesión para enviar trabajos.' }, 401);
       const { courseId, lessonId, fileName = '', fileUrl = '', notes = '' } = payload;
+      if (!db.enrollments?.[activeUser.email]?.[courseId] && activeUser.rol !== 'master') {
+        return jsonRes({ error: 'Debes estar matriculado en el programa.' }, 403);
+      }
       const cleanName = String(fileName).trim();
-      const cleanUrl = String(fileUrl).trim();
+      const cleanUrl = sanitizeCleanUrl(fileUrl, { allowData: true });
       if (!cleanName || !cleanUrl) {
-        return jsonRes({ error: 'Ingresa el nombre del archivo y un archivo o enlace válido.' }, 400);
+        return jsonRes({ error: 'Ingresa un nombre y un archivo o enlace https:// válido.' }, 400);
       }
       const course = db.courses.find(c => c.id === courseId);
       const lesson = (course?.modulos || []).flatMap(m => m.lecciones || []).find(l => l.id === lessonId);
@@ -452,13 +555,17 @@
         db.submissions.unshift(subObj);
       }
       addAudit(db, activeUser.email, activeUser.rol, 'Entrega Práctica', `Envió "${cleanName}" en ${course?.titulo || courseId}.`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true, submission: subObj });
     }
 
     if (type === 'student.submitReview') {
       if (!activeUser) return jsonRes({ error: 'Inicia sesión para valorar el curso.' }, 401);
       const { courseId, rating, comment = '' } = payload;
+      if (!db.enrollments?.[activeUser.email]?.[courseId] && activeUser.rol !== 'master') {
+        return jsonRes({ error: 'Solo alumnos matriculados pueden valorar el programa.' }, 403);
+      }
       const cleanRating = Math.max(1, Math.min(5, Math.round(Number(rating) || 0)));
       const cleanComment = String(comment).trim();
       if (!courseId || !cleanRating) return jsonRes({ error: 'Selecciona una puntuación de 1 a 5 estrellas.' }, 400);
@@ -476,11 +583,13 @@
       if (idx !== -1) db.reviews[idx] = rev;
       else db.reviews.unshift(rev);
       addAudit(db, activeUser.email, activeUser.rol, 'Encuesta NPS', `Valoró curso ${courseId} con ${cleanRating}/5 estrellas.`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true, review: rev });
     }
 
     if (type === 'student.uploadExternalCert') {
+      if (!activeUser) return jsonRes({ error: 'Inicia sesión.' }, 401);
       const titulo = (payload.titulo || '').trim();
       const institucion = (payload.institucion || '').trim();
       const fecha = (payload.fecha || '').trim();
@@ -498,27 +607,46 @@
         hash: randomSHA256()
       });
       addAudit(db, activeUser.email, activeUser.rol, 'Bóveda Profesional', `Registró certificado externo: ${titulo}.`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true });
     }
 
     if (type === 'checkout.createOrder') {
-      const { courseIds = [], metodo = 'Tarjeta Visa', cupon = '-', couponCode = null, subtotal = 0, igv = 0, total = 0, moneda = 'PEN', autoApprove = true } = payload;
+      if (!activeUser) return jsonRes({ error: 'Inicia sesión para completar la compra.' }, 401);
+      const { courseIds = [], metodo = 'Tarjeta Visa', cupon = '-', couponCode = null, moneda = 'PEN' } = payload;
       const nextNum = 235 + (db.orders || []).length;
       const orderId = `#000${nextNum}`;
       const selectedCourses = db.courses.filter(c => courseIds.includes(c.id));
-      const cleanTotal = Number(total || 0);
-      const estado = (cleanTotal === 0 || metodo.includes('Tarjeta') || autoApprove) ? 'COMPLETADO' : 'PENDIENTE';
+      if (selectedCourses.length === 0) return jsonRes({ error: 'No hay cursos válidos seleccionados.' }, 400);
 
-      if (couponCode) {
-        const coup = (db.coupons || []).find(c => c.code === couponCode.toUpperCase());
-        if (coup) {
+      const globalDisc = Number(db.settings?.globalDiscount || 0);
+      const isB2BFree = Boolean(activeUser.b2bId && db.b2b?.[activeUser.b2bId]?.habilitarPrecios === false);
+      const currFactor = moneda === 'USD' ? 0.27 : (moneda === 'EUR' ? 0.25 : 1);
+      let serverRawTotal = isB2BFree
+        ? 0
+        : selectedCourses.reduce((acc, c) => acc + (Number(c.precio) || 0) * (1 - globalDisc / 100), 0);
+
+      let appliedCouponLabel = cupon || '-';
+      if (couponCode && !isB2BFree) {
+        const coup = (db.coupons || []).find(c => c.code === String(couponCode).trim().toUpperCase());
+        if (coup && coup.activo !== false) {
           if (coup.maxUsos && coup.usos >= coup.maxUsos) {
             return jsonRes({ error: 'Este cupón ha alcanzado su límite máximo de usos.' }, 400);
           }
+          if (coup.type === 'percent') serverRawTotal = serverRawTotal * (1 - (Number(coup.value) || 0) / 100);
+          else if (coup.type === 'fixed') serverRawTotal = Math.max(0, serverRawTotal - (Number(coup.value) || 0));
           coup.usos = (coup.usos || 0) + 1;
+          appliedCouponLabel = `${coup.code}`;
         }
       }
+
+      const cleanTotal = Number(Math.max(0, serverRawTotal * currFactor).toFixed(2));
+      const enableTax = db.settings?.enableTax !== false;
+      const taxRate = Number(db.settings?.taxRate ?? 18);
+      const cleanSubtotal = enableTax ? Number((cleanTotal / (1 + taxRate / 100)).toFixed(2)) : cleanTotal;
+      const cleanIgv = Number((cleanTotal - cleanSubtotal).toFixed(2));
+      const estado = (cleanTotal === 0 || String(metodo).includes('Tarjeta')) ? 'COMPLETADO' : 'PENDIENTE';
 
       const newOrder = {
         id: orderId,
@@ -526,12 +654,12 @@
         cliente: `${activeUser.nombre} ${activeUser.apellido}`,
         dni: activeUser.dni || '-',
         cursos: selectedCourses.map(c => c.titulo),
-        courseIds,
-        subtotal: Number(Number(subtotal || 0).toFixed(2)),
-        igv: Number(Number(igv || 0).toFixed(2)),
-        total: Number(cleanTotal.toFixed(2)),
+        courseIds: selectedCourses.map(c => c.id),
+        subtotal: cleanSubtotal,
+        igv: cleanIgv,
+        total: cleanTotal,
         moneda,
-        cupon,
+        cupon: appliedCouponLabel,
         metodo,
         estado,
         fecha: new Date().toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -540,9 +668,9 @@
 
       if (estado === 'COMPLETADO') {
         db.enrollments[activeUser.email] = db.enrollments[activeUser.email] || {};
-        courseIds.forEach(cid => {
-          if (!db.enrollments[activeUser.email][cid]) {
-            db.enrollments[activeUser.email][cid] = {
+        selectedCourses.forEach(c => {
+          if (!db.enrollments[activeUser.email][c.id]) {
+            db.enrollments[activeUser.email][c.id] = {
               enrolledAt: new Date().toISOString().slice(0, 10),
               lecCompleted: {},
               evals: {},
@@ -554,7 +682,8 @@
         });
       }
       addAudit(db, activeUser.email, activeUser.rol, 'Nuevo Pedido', `Orden ${orderId} por ${moneda} ${cleanTotal.toFixed(2)} (${estado}).`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true, order: newOrder });
     }
 
@@ -758,13 +887,20 @@
         return jsonRes({ error: 'Nombre, apellido y correo institucional son obligatorios.' }, 400);
       }
 
+      const assignedRol = activeUser.rol === 'master' && ['colaborador', 'empresa'].includes(payload.rol)
+        ? payload.rol
+        : 'colaborador';
+
       const currentStaff = db.users.filter(u => u.b2bId === targetB2B && u.rol === 'colaborador');
       if (company && currentStaff.length >= company.maxStaff && activeUser.rol !== 'master') {
         return jsonRes({ error: `Has alcanzado el máximo de instructores/colaboradores permitidos (${currentStaff.length}/${company.maxStaff}).` }, 403);
       }
       const existing = db.users.find(u => u.email.toLowerCase() === emailNorm);
       if (existing) {
-        existing.rol = payload.rol || 'colaborador';
+        if (activeUser.rol !== 'master' && (existing.rol === 'master' || (existing.b2bId && existing.b2bId !== targetB2B))) {
+          return jsonRes({ error: 'No tienes permisos para modificar el rol de este usuario.' }, 403);
+        }
+        existing.rol = assignedRol;
         if (targetB2B) existing.b2bId = targetB2B;
       } else {
         db.users.push({
@@ -777,7 +913,7 @@
           celular: payload.celular || '+51 ',
           cargo: payload.cargo || 'Instructor / Content Loader',
           bio: '',
-          rol: payload.rol || 'colaborador',
+          rol: assignedRol,
           avatar: ((nombre[0] || 'I') + (apellido[0] || 'N')).toUpperCase(),
           b2bId: targetB2B || null,
           area: 'Docencia',
@@ -785,7 +921,7 @@
           creadoEn: new Date().toISOString().slice(0, 10)
         });
       }
-      addAudit(db, activeUser.email, activeUser.rol, 'Asignación de Rol Staff', `Registró colaborador ${emailNorm} (${payload.rol || 'colaborador'}).`);
+      addAudit(db, activeUser.email, activeUser.rol, 'Asignación de Rol Staff', `Registró colaborador ${emailNorm} (${assignedRol}).`);
       await persistDB(db);
       return jsonRes({ success: true });
     }
@@ -836,6 +972,11 @@
       const titulo = (payload.titulo || '').trim();
       if (!titulo) return jsonRes({ error: 'El título del curso es obligatorio.' }, 400);
 
+      const cleanImg = payload.miniatura ? sanitizeCleanUrl(payload.miniatura) : '';
+      const cleanWa = payload.whatsappGroup ? sanitizeCleanUrl(payload.whatsappGroup) : '';
+      const cleanAsesor = payload.asesorUrl ? sanitizeCleanUrl(payload.asesorUrl) : '';
+      const cleanBrochure = payload.brochure ? sanitizeCleanUrl(payload.brochure) : '';
+
       let savedCourse = null;
       if (payload.id) {
         const idx = db.courses.findIndex(c => c.id === payload.id);
@@ -860,10 +1001,10 @@
           acreditacionCIP: Boolean(payload.acreditacionCIP),
           ownerB2B: nextOwner,
           descripcion: payload.descripcion || targetCourse.descripcion,
-          miniatura: payload.miniatura || targetCourse.miniatura,
-          whatsappGroup: payload.whatsappGroup || targetCourse.whatsappGroup,
-          asesorUrl: payload.asesorUrl || targetCourse.asesorUrl || 'https://wa.me/51901931739',
-          brochure: payload.brochure || targetCourse.brochure,
+          miniatura: cleanImg || targetCourse.miniatura,
+          whatsappGroup: payload.whatsappGroup !== undefined ? cleanWa : targetCourse.whatsappGroup,
+          asesorUrl: payload.asesorUrl !== undefined ? cleanAsesor : (targetCourse.asesorUrl || ''),
+          brochure: payload.brochure !== undefined ? cleanBrochure : targetCourse.brochure,
           profesor: {
             ...targetCourse.profesor,
             nombre: payload.profesorNombre || targetCourse.profesor.nombre,
@@ -872,7 +1013,7 @@
         };
         savedCourse = db.courses[idx];
       } else {
-        if (activeUser.rol === 'empresa') {
+        if (activeUser.rol === 'empresa' || activeUser.rol === 'colaborador') {
           const comp = db.b2b[activeUser.b2bId];
           if (!comp || !comp.habilitarCursosPropios) return jsonRes({ error: 'Tu plan actual no incluye creación de cursos propios In-House.' }, 403);
         }
@@ -893,15 +1034,20 @@
                 id: `lec-${Date.now()}-${mi}-${li}`,
                 titulo: l.titulo,
                 contenido: l.contenido || '',
-                video_url: l.esEnVivo ? '' : (l.video_url || 'https://www.youtube.com/embed/uPCbjEoV2Jc'),
+                video_url: l.esEnVivo ? '' : (sanitizeCleanUrl(l.video_url, { embedOnly: true }) || ''),
                 esEnVivo: Boolean(l.esEnVivo),
-                zoomUrl: l.zoomUrl || 'https://zoom.us',
+                zoomUrl: sanitizeCleanUrl(l.zoomUrl) || '',
                 duracion: l.duracion || '2h 00m',
                 recursos: Array.isArray(l.recursos) ? l.recursos : []
               })),
               evaluacion: m.evaluacion || null
             }))
           : [{ id: `mod-${Date.now()}`, titulo: 'SEMANA 01: Fundamentos del Programa', orden: 0, lecciones: [], evaluacion: null }];
+
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const endObj = new Date();
+        endObj.setDate(endObj.getDate() + 45);
+        const defaultEnd = endObj.toISOString().slice(0, 10);
 
         const newCourse = {
           id: newId,
@@ -914,22 +1060,22 @@
           modalidad: payload.modalidad || 'En Vivo',
           horas: Number(payload.horas) || 120,
           precio: Number(payload.precio) || 0,
-          fechaInicio: payload.fechaInicio || '2026-12-01',
-          fechaFin: payload.fechaFin || '2027-01-15',
+          fechaInicio: payload.fechaInicio || todayStr,
+          fechaFin: payload.fechaFin || defaultEnd,
           convocatoria: payload.convocatoria || 'abierta',
           acreditacionCIP: Boolean(payload.acreditacionCIP),
           ownerB2B,
-          miniatura: payload.miniatura || 'https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&q=80&w=900',
+          miniatura: cleanImg || 'https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&q=80&w=900',
           profesor: {
             nombre: payload.profesorNombre || activeUser.nombre,
             apellido: payload.profesorApellido || activeUser.apellido,
             avatar: activeUser.avatar,
-            telefono: activeUser.celular || '+51 901 931 739',
+            telefono: activeUser.celular || '',
             especialidad: 'Especialista Senior'
           },
-          whatsappGroup: payload.whatsappGroup || 'https://rebrand.ly/ssomacipg',
-          asesorUrl: payload.asesorUrl || 'https://wa.me/51901931739',
-          brochure: payload.brochure || '#',
+          whatsappGroup: cleanWa,
+          asesorUrl: cleanAsesor,
+          brochure: cleanBrochure,
           modulos: initialModules
         };
         db.courses.unshift(newCourse);
@@ -975,9 +1121,16 @@
         }
       }
       const clone = JSON.parse(JSON.stringify(orig));
-      clone.id = `c-${Date.now()}`;
+      const ts = Date.now();
+      clone.id = `c-${ts}`;
       clone.titulo = `${orig.titulo} (Copia)`;
       clone.ownerB2B = activeUser.rol === 'master' ? orig.ownerB2B : activeUser.b2bId;
+      clone.modulos = (clone.modulos || []).map((m, mi) => ({
+        ...m,
+        id: `mod-${ts}-${mi}`,
+        lecciones: (m.lecciones || []).map((l, li) => ({ ...l, id: `lec-${ts}-${mi}-${li}` })),
+        evaluacion: m.evaluacion ? { ...m.evaluacion, id: `ev-${ts}-${mi}` } : null
+      }));
       db.courses.unshift(clone);
       if (clone.ownerB2B && db.b2b[clone.ownerB2B]) {
         db.b2b[clone.ownerB2B].allowedCourses = db.b2b[clone.ownerB2B].allowedCourses || [];
@@ -1051,10 +1204,12 @@
         ? payload.recursos.filter(r => r && r.nombre).map((r, i) => ({
             id: r.id || `rec-${Date.now()}-${i}`,
             nombre: r.nombre,
-            url: r.url || '#',
+            url: sanitizeCleanUrl(r.url, { allowData: true }) || '',
             tipo: r.tipo || 'pdf'
           }))
-        : (payload.recursoNombre ? [{ id: `rec-${Date.now()}`, nombre: payload.recursoNombre, url: payload.recursoUrl || '#', tipo: payload.recursoTipo || 'pdf' }] : []);
+        : (payload.recursoNombre ? [{ id: `rec-${Date.now()}`, nombre: payload.recursoNombre, url: sanitizeCleanUrl(payload.recursoUrl, { allowData: true }) || '', tipo: payload.recursoTipo || 'pdf' }] : []);
+      const safeVideoUrl = payload.video_url ? sanitizeCleanUrl(payload.video_url, { embedOnly: true }) : '';
+      const safeZoomUrl = payload.zoomUrl ? sanitizeCleanUrl(payload.zoomUrl) : '';
 
       if (action === 'delete') {
         course.modulos.forEach(m => { m.lecciones = (m.lecciones || []).filter(l => l.id !== payload.lessonId); });
@@ -1069,9 +1224,9 @@
               const lec = m.lecciones[idx];
               lec.titulo = lecTitulo;
               lec.contenido = payload.contenido || '';
-              lec.video_url = payload.video_url || '';
+              lec.video_url = safeVideoUrl;
               lec.esEnVivo = Boolean(payload.esEnVivo);
-              lec.zoomUrl = payload.zoomUrl || '';
+              lec.zoomUrl = safeZoomUrl;
               lec.fechaProgramada = payload.fechaProgramada || lec.fechaProgramada || '';
               lec.duracion = payload.duracion || '2h 00m';
               lec.recursos = normalizedRecursos;
@@ -1099,9 +1254,9 @@
             id: `lec-${Date.now()}`,
             titulo: lecTitulo,
             contenido: payload.contenido || '',
-            video_url: payload.video_url || '',
+            video_url: safeVideoUrl,
             esEnVivo: Boolean(payload.esEnVivo),
-            zoomUrl: payload.zoomUrl || 'https://zoom.us',
+            zoomUrl: safeZoomUrl,
             fechaProgramada: payload.fechaProgramada || new Date().toISOString(),
             duracion: payload.duracion || '2h 00m',
             recursos: normalizedRecursos,
@@ -1111,7 +1266,8 @@
         }
       }
       addAudit(db, activeUser.email, activeUser.rol, 'Edición de Lecciones y Materiales', `${action.toUpperCase()} en ${course.titulo}.`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true });
     }
 
@@ -1415,6 +1571,10 @@
     const urlObj = new URL(urlStr, window.location.origin);
     const path = urlObj.pathname;
 
+    if (path.startsWith('/api/') && typeof window.__eduforgeSupabaseFetch === 'function') {
+      return window.__eduforgeSupabaseFetch(urlObj, init);
+    }
+
     if (path === '/api/bootstrap' && (!init || !init.method || init.method === 'GET')) {
       const db = await detectModeAndLoad();
       const { realEmail, impersonateEmail } = getSessionEmails();
@@ -1427,7 +1587,7 @@
         realUser: enrichUser(db, realUser),
         user: enrichUser(db, activeUser),
         impersonating: isImpersonating,
-        db
+        db: sanitizeDbForClient(db, realUser)
       });
     }
 

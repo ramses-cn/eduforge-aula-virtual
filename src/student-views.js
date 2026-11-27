@@ -1,6 +1,7 @@
-// EduForge V6 — Nivel 3: Portal Clientes / Estudiantes (Dashboard, Mis Cursos, Aula Virtual Pro 3 Zonas, Mis Pedidos, Mis Certificados + Bóveda, Mi Perfil)
+// EduForge Enterprise V8 — Nivel 3: Portal Clientes / Estudiantes (Dashboard, Mis Cursos, Aula Virtual Pro, Pedidos, Certificados + Bóveda, Perfil)
 import {
-  appState, apiAction, navigateTo, getCourseProgress, hasAIAccess, getCertValidity, getCourseRatingStats, openModal, closeModal, showToast, escapeHTML
+  appState, apiAction, navigateTo, getCourseProgress, hasAIAccess, getCertValidity, getCourseRatingStats,
+  openModal, closeModal, showToast, escapeHTML, sanitizeUrl, copyShareLink, syncHashFromState
 } from './state.js';
 import { generateCertificatePDF, generateOrderInvoicePDF } from './pdf-generators.js';
 import {
@@ -9,12 +10,18 @@ import {
 
 let activeExamTimer = null;
 let activeProctorHandler = null;
+let startedEvalKey = null;
 const classroomChatHistory = {};
 const generatedStudyKits = {};
 
 function clearExamWatchers() {
   if (activeExamTimer) { clearInterval(activeExamTimer); activeExamTimer = null; }
   if (activeProctorHandler) { document.removeEventListener('visibilitychange', activeProctorHandler); activeProctorHandler = null; }
+}
+
+export function cleanupClassroomTimers() {
+  clearExamWatchers();
+  startedEvalKey = null;
 }
 
 export function renderStudentDashboardView(root) {
@@ -86,11 +93,12 @@ export function renderStudentDashboardView(root) {
 
 function renderEnrolledCourseCard(email, c) {
   const prog = getCourseProgress(email, c);
+  const safeThumb = sanitizeUrl(c.miniatura);
   return `
     <article class="course-card">
-      <div class="course-thumb" style="background-image:url('${escapeHTML(c.miniatura)}')">
+      <div class="course-thumb" style="${safeThumb ? `background-image:url('${escapeHTML(safeThumb)}');` : ''}cursor:pointer" data-go-classroom="${escapeHTML(c.id)}">
         <div style="position:absolute;top:0.75rem;left:0.75rem">
-          <span class="badge-pill" style="background:#fff;color:#0f172a">${escapeHTML(c.categoria)}</span>
+          <span class="badge-pill" style="background:var(--bg-surface);color:var(--text-main)">${escapeHTML(c.categoria)}</span>
         </div>
         ${prog.passed ? `<div style="position:absolute;top:0.75rem;right:0.75rem"><span class="badge-pill badge-ok">✓ Certificado</span></div>` : ''}
       </div>
@@ -133,6 +141,15 @@ export function renderMyCoursesView(root) {
   const userEnrMap = appState.db?.enrollments?.[user.email] || {};
   const enrolledCourses = (appState.db?.courses || []).filter(c => userEnrMap[c.id]);
 
+  const emptyCoursesHtml = (qText = '') => `
+    <div class="empty-state" style="grid-column:1/-1">
+      <i class="ti ti-book-off" style="font-size:2.4rem;color:var(--text-muted)"></i>
+      <h3 style="font-size:1.05rem;font-weight:800;color:var(--text-main);margin:0.5rem 0 0.25rem">${qText ? 'Sin coincidencias en tus cursos' : 'Aún no tienes cursos inscritos'}</h3>
+      <p style="font-size:0.84rem;margin-bottom:1rem">${qText ? 'Prueba con otro término de búsqueda.' : 'Explora el catálogo e inscríbete en programas especializados.'}</p>
+      <button class="btn btn-primary btn-sm" id="btn-mc-empty-cta"><i class="ti ti-compass"></i> ${qText ? 'Ver todos mis cursos' : 'Explorar Catálogo'}</button>
+    </div>
+  `;
+
   root.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem">
       <div>
@@ -148,17 +165,33 @@ export function renderMyCoursesView(root) {
     </div>
 
     <div class="courses-grid" id="mc-grid">
-      ${enrolledCourses.map(c => renderEnrolledCourseCard(user.email, c)).join('')}
+      ${enrolledCourses.length === 0 ? emptyCoursesHtml('') : enrolledCourses.map(c => renderEnrolledCourseCard(user.email, c)).join('')}
     </div>
   `;
 
   document.getElementById('btn-mc-explore').onclick = () => navigateTo('public-catalog');
+  const bindEmptyCta = (isSearch) => {
+    const emptyBtn = document.getElementById('btn-mc-empty-cta');
+    if (emptyBtn) {
+      emptyBtn.onclick = () => {
+        if (isSearch) {
+          document.getElementById('mc-search').value = '';
+          document.getElementById('mc-search').dispatchEvent(new Event('input'));
+        } else {
+          navigateTo('public-catalog');
+        }
+      };
+    }
+  };
+  bindEmptyCta(false);
+
   document.getElementById('mc-search').addEventListener('input', e => {
     const q = e.target.value.toLowerCase();
     const grid = document.getElementById('mc-grid');
     const list = enrolledCourses.filter(c => c.titulo.toLowerCase().includes(q));
-    grid.innerHTML = list.map(c => renderEnrolledCourseCard(user.email, c)).join('');
+    grid.innerHTML = list.length === 0 ? emptyCoursesHtml(q) : list.map(c => renderEnrolledCourseCard(user.email, c)).join('');
     bindEnrolledCardButtons(grid);
+    bindEmptyCta(Boolean(q));
   });
   bindEnrolledCardButtons(root);
 }
@@ -182,20 +215,23 @@ export function renderClassroomProView(root) {
   if (!allowExams && appState.classroomTab === 'evals') appState.classroomTab = 'about';
   if (!allowAI && appState.classroomTab === 'tutor') appState.classroomTab = 'about';
 
+  const safeWaUrl = sanitizeUrl(course.whatsappGroup);
+  const safeAsesorUrl = sanitizeUrl(course.asesorUrl);
+  const safeZoomUrl = sanitizeUrl(activeLec?.zoomUrl) || 'https://zoom.us';
+  const safeVideoUrl = activeLec?.video_url ? sanitizeUrl(activeLec.video_url, { embedOnly: true }) : '';
+
   root.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.15rem">
       <div>
         <button class="btn btn-sm btn-ghost" id="btn-cls-back" style="padding-left:0"><i class="ti ti-arrow-left"></i> Mis Cursos</button>
         <h2 style="font-size:1.25rem;font-weight:900">${escapeHTML(course.titulo)}</h2>
       </div>
-      <div style="display:flex;gap:0.55rem;flex-wrap:wrap">
-        <a href="${escapeHTML(course.whatsappGroup || '#')}" target="_blank" class="btn btn-sm btn-whatsapp" style="border-radius:999px">
-          <i class="ti ti-brand-whatsapp"></i> Grupo de WhatsApp
-        </a>
-        <a href="${escapeHTML(course.asesorUrl || '#')}" target="_blank" class="btn btn-sm btn-primary" style="border-radius:999px;background:#065f46">
-          <i class="ti ti-headset"></i> Contactar al asesor académico
-        </a>
-      </div>
+      ${(safeWaUrl || safeAsesorUrl) ? `
+        <div style="display:flex;gap:0.55rem;flex-wrap:wrap">
+          ${safeWaUrl ? `<a href="${escapeHTML(safeWaUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-whatsapp" style="border-radius:999px"><i class="ti ti-brand-whatsapp"></i> Grupo de WhatsApp</a>` : ''}
+          ${safeAsesorUrl ? `<a href="${escapeHTML(safeAsesorUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary" style="border-radius:999px;background:#065f46"><i class="ti ti-headset"></i> Contactar al asesor</a>` : ''}
+        </div>
+      ` : ''}
     </div>
 
     <div class="classroom-pro-grid">
@@ -218,11 +254,11 @@ export function renderClassroomProView(root) {
                   <i class="ti ti-brand-zoom" style="font-size:3.5rem;color:#38bdf8;margin-bottom:0.5rem"></i>
                   <h4 style="font-size:1.25rem;font-weight:800">Sesión Sincrónica en Vivo vía Zoom</h4>
                   <p style="color:#94a3b8;font-size:0.86rem;margin:0.35rem 0 1rem">Duración estimada: ${escapeHTML(activeLec.duracion || '2h 00m')}${activeLec.fechaProgramada ? ` • Programada: ${escapeHTML(activeLec.fechaProgramada)}` : ''}</p>
-                  <a href="${escapeHTML(activeLec.zoomUrl || 'https://zoom.us')}" target="_blank" class="btn btn-lime"><i class="ti ti-external-link"></i> Ingresar a Sala Zoom</a>
+                  <a href="${escapeHTML(safeZoomUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-lime"><i class="ti ti-external-link"></i> Ingresar a Sala Zoom</a>
                 </div>
               `
-              : activeLec.video_url
-                ? `<iframe src="${escapeHTML(activeLec.video_url)}" allowfullscreen></iframe>`
+              : safeVideoUrl
+                ? `<iframe src="${escapeHTML(safeVideoUrl)}" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`
                 : `
                   <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#94a3b8;padding:2rem;text-align:center">
                     <i class="ti ti-video-off" style="font-size:3rem;margin-bottom:0.5rem"></i>
@@ -234,18 +270,24 @@ export function renderClassroomProView(root) {
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.65rem;flex-wrap:wrap;margin-top:0.85rem">
-            <div style="display:flex;gap:0.45rem">
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
               <button class="btn btn-sm btn-secondary" id="btn-lec-prev" ${activeLecIdx === 0 ? 'disabled' : ''}><i class="ti ti-chevron-left"></i> Anterior</button>
               <button class="btn btn-sm btn-secondary" id="btn-lec-next" ${activeLecIdx >= allLessons.length - 1 ? 'disabled' : ''}>Siguiente <i class="ti ti-chevron-right"></i></button>
             </div>
-            <button class="btn btn-sm ${isCompleted ? 'btn-secondary' : 'btn-primary'}" id="btn-lec-complete">
-              <i class="ti ${isCompleted ? 'ti-circle-check-filled' : 'ti-check'}"></i>
-              ${isCompleted ? 'Clase Completada ✓' : 'Marcar clase como vista'}
-            </button>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+              <button class="btn btn-sm ${isCompleted ? 'btn-secondary' : 'btn-primary'}" id="btn-lec-complete">
+                <i class="ti ${isCompleted ? 'ti-circle-check-filled' : 'ti-check'}"></i>
+                ${isCompleted ? 'Clase Completada ✓' : 'Marcar como vista'}
+              </button>
+              ${activeLecIdx < allLessons.length - 1 && !isCompleted ? `
+                <button class="btn btn-sm btn-lime" id="btn-lec-complete-next"><i class="ti ti-player-track-next"></i> Completar y Siguiente</button>
+              ` : ''}
+            </div>
           </div>
+          <a href="#cls-syllabus" class="btn btn-sm btn-secondary mobile-syllabus-jump"><i class="ti ti-list"></i> Ver Temario (${prog.pct}%)</a>
         ` : `<div class="card" style="margin-bottom:1rem;color:var(--text-muted)">Este programa aún no tiene clases publicadas.</div>`}
 
-        <div class="subtabs-bar">
+        <div class="subtabs-bar" id="cls-subtabs">
           ${[
             { id: 'about', label: 'Sobre el curso' },
             ...(allowExams ? [{ id: 'evals', label: 'Evaluaciones' }] : []),
@@ -261,7 +303,7 @@ export function renderClassroomProView(root) {
         <div class="card" id="cls-tab-panel"></div>
       </div>
 
-      <aside class="syllabus-panel">
+      <aside class="syllabus-panel" id="cls-syllabus">
         <div style="font-weight:800;font-size:0.92rem;margin-bottom:0.45rem">Contenido del curso</div>
         <div style="display:flex;justify-content:space-between;font-size:0.76rem;font-weight:700;margin-bottom:0.35rem">
           <span style="color:var(--text-muted)">Tu progreso</span>
@@ -272,13 +314,14 @@ export function renderClassroomProView(root) {
         ${(course.modulos || []).map(mod => {
           const ev = mod.evaluacion;
           const evScore = ev ? enr.evals?.[ev.id] : null;
+          const isCollapsed = Boolean(appState.collapsedModules?.[mod.id]);
           return `
             <div class="week-box">
               <button type="button" class="week-header" data-toggle-week="${escapeHTML(mod.id)}">
                 <span>${escapeHTML((mod.titulo || '').split(':')[0])}</span>
-                <i class="ti ti-chevron-down"></i>
+                <i class="ti ti-chevron-down" style="transition:transform 0.18s;${isCollapsed ? 'transform:rotate(-90deg);' : ''}"></i>
               </button>
-              <div class="week-body" id="week-body-${escapeHTML(mod.id)}">
+              <div class="week-body" id="week-body-${escapeHTML(mod.id)}" style="${isCollapsed ? 'display:none' : 'display:block'}">
                 ${(mod.lecciones || []).map(l => {
                   const done = Boolean(enr.lecCompleted?.[l.id]);
                   const act = activeLec && activeLec.id === l.id && appState.classroomTab !== 'evals';
@@ -313,14 +356,46 @@ export function renderClassroomProView(root) {
     </div>
   `;
 
+  const switchTabPartial = (nextTab) => {
+    clearExamWatchers();
+    appState.classroomTab = nextTab;
+    root.querySelectorAll('[data-cls-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-cls-tab') === nextTab);
+    });
+    const freshCourse = (appState.db?.courses || []).find(c => c.id === course.id) || course;
+    const freshEnr = appState.db?.enrollments?.[user.email]?.[course.id] || enr;
+    const freshCert = freshEnr.certificateCode ? appState.db.certificates?.[freshEnr.certificateCode] : certObj;
+    const panel = document.getElementById('cls-tab-panel');
+    if (panel) {
+      renderClassroomTabPanel(panel, freshCourse, activeLec, freshEnr, freshCert, root, allowExams, allowAI);
+    }
+  };
+
   document.getElementById('btn-cls-back').onclick = () => navigateTo('my-courses');
   const btnJumpMat = document.getElementById('btn-jump-materials');
-  if (btnJumpMat) btnJumpMat.onclick = () => { appState.classroomTab = 'materials'; renderClassroomProView(root); };
+  if (btnJumpMat) btnJumpMat.onclick = () => {
+    switchTabPartial('materials');
+    document.getElementById('cls-subtabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const btnPrev = document.getElementById('btn-lec-prev');
-  if (btnPrev) btnPrev.onclick = () => { if (activeLecIdx > 0) { appState.activeLessonId = allLessons[activeLecIdx - 1].id; renderClassroomProView(root); } };
+  if (btnPrev) btnPrev.onclick = () => {
+    if (activeLecIdx > 0) {
+      appState.activeLessonId = allLessons[activeLecIdx - 1].id;
+      if (appState.classroomTab === 'evals') appState.classroomTab = 'about';
+      syncHashFromState();
+      renderClassroomProView(root);
+    }
+  };
   const btnNext = document.getElementById('btn-lec-next');
-  if (btnNext) btnNext.onclick = () => { if (activeLecIdx < allLessons.length - 1) { appState.activeLessonId = allLessons[activeLecIdx + 1].id; renderClassroomProView(root); } };
+  if (btnNext) btnNext.onclick = () => {
+    if (activeLecIdx < allLessons.length - 1) {
+      appState.activeLessonId = allLessons[activeLecIdx + 1].id;
+      if (appState.classroomTab === 'evals') appState.classroomTab = 'about';
+      syncHashFromState();
+      renderClassroomProView(root);
+    }
+  };
 
   const btnComp = document.getElementById('btn-lec-complete');
   if (btnComp && activeLec) {
@@ -332,34 +407,49 @@ export function renderClassroomProView(root) {
       } catch (_) {}
     };
   }
+  const btnCompNext = document.getElementById('btn-lec-complete-next');
+  if (btnCompNext && activeLec && activeLecIdx < allLessons.length - 1) {
+    btnCompNext.onclick = async () => {
+      try {
+        const r = await apiAction('student.toggleLesson', { courseId: course.id, lessonId: activeLec.id });
+        if (r.certificateCode) showToast(`¡Felicitaciones! Se emitió tu certificado ${r.certificateCode}`);
+        appState.activeLessonId = allLessons[activeLecIdx + 1].id;
+        syncHashFromState();
+        renderClassroomProView(root);
+      } catch (_) {}
+    };
+  }
 
   root.querySelectorAll('[data-toggle-week]').forEach(btn => {
     btn.onclick = () => {
-      const wb = document.getElementById(`week-body-${btn.getAttribute('data-toggle-week')}`);
-      if (wb) wb.style.display = wb.style.display === 'none' ? 'block' : 'none';
+      const mId = btn.getAttribute('data-toggle-week');
+      const wb = document.getElementById(`week-body-${mId}`);
+      const icon = btn.querySelector('.ti-chevron-down');
+      const nextHidden = wb && wb.style.display !== 'none';
+      if (wb) wb.style.display = nextHidden ? 'none' : 'block';
+      appState.collapsedModules = appState.collapsedModules || {};
+      appState.collapsedModules[mId] = nextHidden;
+      if (icon) icon.style.transform = nextHidden ? 'rotate(-90deg)' : '';
     };
   });
   root.querySelectorAll('[data-cls-tab]').forEach(b => {
-    b.onclick = () => { appState.classroomTab = b.getAttribute('data-cls-tab'); renderClassroomProView(root); };
+    b.onclick = () => switchTabPartial(b.getAttribute('data-cls-tab'));
   });
   root.querySelectorAll('[data-pick-lec]').forEach(el => {
     el.onclick = () => {
       appState.activeLessonId = el.getAttribute('data-pick-lec');
       if (appState.classroomTab === 'evals') appState.classroomTab = 'about';
+      syncHashFromState();
       renderClassroomProView(root);
     };
   });
   root.querySelectorAll('[data-pick-eval]').forEach(el => {
     el.onclick = () => {
       appState.activeEvalId = el.getAttribute('data-pick-eval');
-      appState.classroomTab = 'evals';
-      renderClassroomProView(root);
+      switchTabPartial('evals');
     };
   });
-  document.getElementById('btn-sidebar-cert').onclick = () => {
-    appState.classroomTab = 'cert';
-    renderClassroomProView(root);
-  };
+  document.getElementById('btn-sidebar-cert').onclick = () => switchTabPartial('cert');
 
   renderClassroomTabPanel(document.getElementById('cls-tab-panel'), course, activeLec, enr, certObj, root, allowExams, allowAI);
 }
@@ -385,9 +475,21 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
     const activeRecs = (activeLec?.recursos || []).map(r => ({ ...r, leccion: activeLec.titulo }));
     const allRecs = (course.modulos || []).flatMap(m => (m.lecciones || []).flatMap(l => (l.recursos || []).map(r => ({ ...r, leccion: l.titulo }))));
     const renderMatRow = (r) => {
-      const isData = String(r.url || '').startsWith('data:');
+      const safeHref = sanitizeUrl(r.url, { allowData: true });
+      const isData = safeHref.startsWith('data:');
+      if (!safeHref) {
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:0.8rem 1rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page);opacity:0.75">
+            <div>
+              <div style="font-weight:800;font-size:0.86rem">${escapeHTML(r.nombre)}</div>
+              <div style="font-size:0.74rem;color:var(--text-muted)">${escapeHTML(r.leccion)} • Enlace pendiente</div>
+            </div>
+            <span class="badge-pill badge-info">Próximamente</span>
+          </div>
+        `;
+      }
       return `
-        <a href="${escapeHTML(r.url || '#')}" ${isData ? `download="${escapeHTML(r.nombre)}"` : 'target="_blank"'} style="display:flex;align-items:center;justify-content:space-between;padding:0.8rem 1rem;border:1px solid var(--border);border-radius:10px;text-decoration:none;color:var(--text-main);background:var(--bg-page)">
+        <a href="${escapeHTML(safeHref)}" ${isData ? `download="${escapeHTML(r.nombre)}"` : 'target="_blank" rel="noopener noreferrer"'} style="display:flex;align-items:center;justify-content:space-between;padding:0.8rem 1rem;border:1px solid var(--border);border-radius:10px;text-decoration:none;color:var(--text-main);background:var(--bg-page)">
           <div>
             <div style="font-weight:800;font-size:0.86rem">${escapeHTML(r.nombre)}</div>
             <div style="font-size:0.74rem;color:var(--text-muted)">${escapeHTML(r.leccion)} • Formato ${escapeHTML((r.tipo || 'PDF').toUpperCase())}</div>
@@ -417,11 +519,13 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
     const email = appState.user?.email || '';
     const mySubs = (appState.db?.submissions || []).filter(s => s.courseId === course.id && s.studentEmail === email);
     const lessons = (course.modulos || []).flatMap(m => m.lecciones || []);
+    let attachedFile = null;
+
     panel.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:1.15rem">
         <div>
           <h4 style="font-weight:900;margin-bottom:0.35rem"><i class="ti ti-file-upload"></i> Enviar Trabajo Práctico / Taller</h4>
-          <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem">Sube tu matriz o informe (hasta 1.5 MB) o comparte un enlace Drive para revisión y calificación del docente.</p>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem">Sube un archivo local (máx. 1.5 MB) o pega un enlace Drive/URL para revisión y calificación docente.</p>
           <div class="form-grid-2">
             <div class="form-group">
               <label>Lección / Actividad</label>
@@ -431,7 +535,8 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
             </div>
             <div class="form-group">
               <label>Adjuntar Archivo Local (Opcional, máx. 1.5 MB)</label>
-              <input type="file" class="form-control" id="sub-file-input">
+              <label class="btn btn-sm btn-secondary" style="cursor:pointer;width:100%"><i class="ti ti-upload"></i> Seleccionar Archivo Local<input type="file" id="sub-file-input" style="display:none"></label>
+              <div id="sub-file-chip-wrap" style="margin-top:0.4rem"></div>
             </div>
           </div>
           <div class="form-grid-2">
@@ -440,8 +545,8 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
               <input type="text" class="form-control" id="sub-name" placeholder="Ej: Informe_IPERC_Equipo.xlsx">
             </div>
             <div class="form-group">
-              <label>URL de Drive / Enlace o Archivo Cargado *</label>
-              <input type="text" class="form-control" id="sub-url" placeholder="https://drive.google.com/...">
+              <label>URL de Drive / OneDrive (si no adjuntaste archivo)</label>
+              <input type="url" class="form-control" id="sub-url" placeholder="https://drive.google.com/...">
             </div>
           </div>
           <div class="form-group">
@@ -456,8 +561,9 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
           ${mySubs.length === 0 ? `<p style="font-size:0.82rem;color:var(--text-muted)">Aún no has enviado trabajos prácticos en este curso.</p>` : `
             <div style="display:flex;flex-direction:column;gap:0.55rem">
               ${mySubs.map(s => {
-                const isData = String(s.fileUrl || '').startsWith('data:');
-                const graded = s.status === 'calificado';
+                const safeSubUrl = sanitizeUrl(s.fileUrl, { allowData: true });
+                const isData = safeSubUrl.startsWith('data:');
+                const graded = s.status === 'calificado' || s.status === 'graded';
                 return `
                   <div style="padding:0.85rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page)">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.3rem">
@@ -467,7 +573,7 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
                     <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.35rem">${escapeHTML(s.lessonTitle || '')} • Enviado: ${escapeHTML(s.submittedAt)}</div>
                     ${s.notes ? `<div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:0.35rem">${escapeHTML(s.notes)}</div>` : ''}
                     ${graded && s.teacherFeedback ? `<div style="padding:0.55rem 0.75rem;border-left:3px solid var(--primary);background:var(--bg-surface);border-radius:6px;font-size:0.79rem;margin-bottom:0.35rem"><strong>Feedback Docente:</strong> ${escapeHTML(s.teacherFeedback)}</div>` : ''}
-                    <a href="${escapeHTML(s.fileUrl)}" ${isData ? `download="${escapeHTML(s.fileName)}"` : 'target="_blank"'} class="btn btn-sm btn-secondary"><i class="ti ti-external-link"></i> Ver / Descargar Archivo</a>
+                    ${safeSubUrl ? `<a href="${escapeHTML(safeSubUrl)}" ${isData ? `download="${escapeHTML(s.fileName)}"` : 'target="_blank" rel="noopener noreferrer"'} class="btn btn-sm btn-secondary"><i class="ti ti-external-link"></i> Ver / Descargar Archivo</a>` : ''}
                   </div>
                 `;
               }).join('')}
@@ -476,6 +582,19 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         </div>
       </div>
     `;
+
+    const renderFileChip = () => {
+      const wrap = document.getElementById('sub-file-chip-wrap');
+      if (!wrap) return;
+      wrap.innerHTML = attachedFile
+        ? `<div class="file-chip"><i class="ti ti-paperclip"></i><span>${escapeHTML(attachedFile.name)} (${attachedFile.sizeLabel})</span><button type="button" id="btn-rm-sub-chip" title="Quitar archivo">×</button></div>`
+        : '';
+      document.getElementById('btn-rm-sub-chip')?.addEventListener('click', () => {
+        attachedFile = null;
+        document.getElementById('sub-file-input').value = '';
+        renderFileChip();
+      });
+    };
 
     document.getElementById('sub-file-input').onchange = (e) => {
       const f = e.target.files?.[0];
@@ -486,24 +605,38 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       }
       const reader = new FileReader();
       reader.onload = () => {
-        document.getElementById('sub-name').value = f.name;
-        document.getElementById('sub-url').value = String(reader.result || '');
+        attachedFile = {
+          name: f.name,
+          dataUrl: String(reader.result || ''),
+          sizeLabel: `${Math.max(1, Math.round(f.size / 1024))} KB`
+        };
+        if (!document.getElementById('sub-name').value.trim()) {
+          document.getElementById('sub-name').value = f.name;
+        }
+        renderFileChip();
         showToast(`Archivo "${f.name}" adjuntado.`);
       };
       reader.readAsDataURL(f);
     };
     document.getElementById('btn-sub-send').onclick = async () => {
+      const btn = document.getElementById('btn-sub-send');
+      const finalUrl = attachedFile?.dataUrl || document.getElementById('sub-url').value.trim();
+      btn.disabled = true;
+      btn.innerHTML = `<i class="ti ti-loader"></i> Enviando...`;
       try {
         await apiAction('student.submitAssignment', {
           courseId: course.id,
           lessonId: document.getElementById('sub-lesson').value,
           fileName: document.getElementById('sub-name').value,
-          fileUrl: document.getElementById('sub-url').value,
+          fileUrl: finalUrl,
           notes: document.getElementById('sub-notes').value
         });
         showToast('Trabajo enviado correctamente para revisión docente.');
-        renderClassroomProView(root);
-      } catch (_) {}
+        renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams, allowAI);
+      } catch (_) {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="ti ti-send"></i> Enviar Entrega a Revisión`;
+      }
     };
     return;
   }
@@ -589,6 +722,9 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       };
     });
     document.getElementById('btn-gen-study-kit').onclick = async () => {
+      const btn = document.getElementById('btn-gen-study-kit');
+      btn.disabled = true;
+      btn.innerHTML = `<i class="ti ti-loader"></i> Generando...`;
       generatedStudyKits[kitKey] = await generateLessonStudyKitAI({
         courseTitle: course.titulo,
         lessonTitle: activeLec?.titulo || course.titulo,
@@ -598,11 +734,13 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         activeLec.studyNotes = generatedStudyKits[kitKey].studyNotes;
         activeLec.flashcards = generatedStudyKits[kitKey].flashcards;
       }
-      renderClassroomProView(root);
+      renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams, allowAI);
     };
     const sendTutorPrompt = async (txt) => {
       const question = (txt || document.getElementById('tutor-chat-input').value).trim();
       if (!question) return;
+      const sendBtn = document.getElementById('btn-tutor-send');
+      sendBtn.disabled = true;
       classroomChatHistory[kitKey].push({ role: 'user', text: question });
       document.getElementById('tutor-chat-input').value = '';
       const reply = await askClassroomTutorAI({
@@ -612,7 +750,7 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         userQuestion: question
       });
       classroomChatHistory[kitKey].push({ role: 'ai', text: reply.answer, source: reply.source });
-      renderClassroomProView(root);
+      renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams, allowAI);
     };
     document.getElementById('btn-tutor-send').onclick = () => sendTutorPrompt();
     document.getElementById('tutor-chat-input').onkeydown = (e) => {
@@ -651,14 +789,17 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
             <span class="badge-pill ${val.badgeClass}">${escapeHTML(val.label)}</span>
           </div>
           <div style="display:flex;align-items:center;gap:1.15rem;flex-wrap:wrap">
-            <div style="width:58px;height:58px;border-radius:14px;background:#dc2626;color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.85rem;flex-shrink:0">
+            <div style="width:58px;height:58px;border-radius:14px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.85rem;flex-shrink:0">
               <i class="ti ti-award"></i>
             </div>
             <div style="flex:1">
-              <div style="font-weight:900;color:#dc2626;font-size:0.98rem">¡Felicidades! — ${escapeHTML(certObj.acreditacion)}</div>
+              <div style="font-weight:900;color:var(--primary);font-size:0.98rem">¡Felicidades! — ${escapeHTML(certObj.acreditacion)}</div>
               <div style="font-size:0.83rem;color:var(--text-secondary)">${escapeHTML(certObj.estudiante)} (DNI: ${escapeHTML(certObj.dni)}) — Emitido el ${escapeHTML(certObj.fecha)} (${certObj.horas} horas)</div>
               <div style="font-family:monospace;font-size:0.78rem;font-weight:800;color:var(--primary);margin-top:0.25rem">${escapeHTML(certObj.code)}</div>
-              <button class="btn btn-sm btn-danger" id="btn-cls-dl-cert" style="margin-top:0.65rem"><i class="ti ti-download"></i> Descargar PDF (con QR)</button>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.65rem">
+                <button class="btn btn-sm btn-primary" id="btn-cls-dl-cert"><i class="ti ti-download"></i> Descargar PDF (con QR)</button>
+                <button class="btn btn-sm btn-secondary" id="btn-cls-share-cert"><i class="ti ti-link"></i> Copiar enlace de verificación</button>
+              </div>
             </div>
           </div>
         </div>
@@ -678,6 +819,7 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         </div>
       `;
       document.getElementById('btn-cls-dl-cert').onclick = () => generateCertificatePDF(certObj);
+      document.getElementById('btn-cls-share-cert')?.addEventListener('click', () => copyShareLink(`?verify=${encodeURIComponent(certObj.code)}`, 'Enlace de verificación'));
       panel.querySelectorAll('[data-nps-star]').forEach(b => {
         b.onclick = () => {
           draftRating = Number(b.getAttribute('data-nps-star'));
@@ -695,7 +837,7 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
             comment: document.getElementById('nps-comment').value
           });
           showToast(`¡Gracias! Valoración de ${draftRating}/5 ★ registrada.`);
-          renderClassroomProView(root);
+          renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams, allowAI);
         } catch (_) {}
       };
     } else {
@@ -756,6 +898,9 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       ? (allowAI ? evState.lastFeedback : evState.lastFeedback.filter(fb => fb.tipo !== 'abierta_llm'))
       : [];
 
+    const evalKey = `${course.id}:${selectedEval.id}`;
+    const evalStarted = !noAttemptsLeft && startedEvalKey === evalKey;
+
     panel.innerHTML = `
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1rem">
         ${evals.map(e => `<button class="btn btn-sm ${e.id === selectedEval.id ? 'btn-primary' : 'btn-secondary'}" data-switch-ev="${escapeHTML(e.id)}">${escapeHTML((e.titulo || '').split('—')[0])}</button>`).join('')}
@@ -767,8 +912,10 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
           <div style="font-size:0.76rem;color:var(--text-muted)">Nota mínima: ${selectedEval.puntajeAprobacion}/20 • Intentos: ${evState.attempts}/${selectedEval.intentosMaximos} • Duración: ${durMin} min</div>
         </div>
         <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap">
-          <span class="badge-pill badge-info" id="eval-timer-badge"><i class="ti ti-clock"></i> ${durMin}:00</span>
-          <span class="badge-pill badge-info" id="eval-proctor-badge" title="Cambios de pestaña detectados">Cambios pestaña: 0</span>
+          ${evalStarted ? `
+            <span class="badge-pill badge-info" id="eval-timer-badge"><i class="ti ti-clock"></i> ${durMin}:00</span>
+            <span class="badge-pill badge-info" id="eval-proctor-badge" title="Cambios de pestaña detectados">Cambios pestaña: 0</span>
+          ` : ''}
           <span class="badge-pill ${evState.passed ? 'badge-ok' : 'badge-warn'}">
             ${evState.bestScore !== null ? `Mejor Nota: ${evState.bestScore}/20` : 'Sin rendir'}
           </span>
@@ -800,6 +947,22 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         </div>
       ` : ''}
 
+      ${noAttemptsLeft ? `
+        <div class="empty-state" style="padding:1.75rem 1.25rem">
+          <i class="ti ti-lock" style="font-size:2rem;color:var(--text-muted)"></i>
+          <h4 style="font-size:1rem;font-weight:800;margin:0.45rem 0 0.25rem">Intentos máximos alcanzados (${evState.attempts}/${selectedEval.intentosMaximos})</h4>
+          <p style="font-size:0.82rem">Tu nota registrada es <strong>${evState.bestScore ?? 0}/20</strong>. Contacta con coordinación si requieres habilitación adicional.</p>
+        </div>
+      ` : !evalStarted ? `
+        <div style="padding:1.35rem;border:1px solid var(--border);border-radius:12px;background:var(--bg-page);text-align:center">
+          <i class="ti ti-clipboard-check" style="font-size:2.2rem;color:var(--primary)"></i>
+          <h4 style="font-size:1.05rem;font-weight:900;margin:0.45rem 0 0.3rem">${evState.attempts > 0 ? '¿Listo para un nuevo intento?' : 'Evaluación lista para iniciar'}</h4>
+          <p style="font-size:0.83rem;color:var(--text-secondary);max-width:480px;margin:0 auto 1rem">
+            Dispones de <strong>${durMin} minutos</strong> y <strong>${questions.length} pregunta(s)</strong> (quedan <strong>${selectedEval.intentosMaximos - evState.attempts}</strong> intento(s)). El temporizador inicia al presionar el botón.
+          </p>
+          <button type="button" class="btn btn-primary" id="btn-start-eval"><i class="ti ti-player-play"></i> Iniciar Evaluación</button>
+        </div>
+      ` : `
       <form id="eval-quiz-form" style="display:flex;flex-direction:column;gap:1rem">
         ${questions.map((q, idx) => `
           <div style="padding:1rem;border:1px solid var(--border);border-radius:10px;background:var(--bg-page)">
@@ -828,23 +991,90 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
             `}
           </div>
         `).join('')}
-        <button type="submit" id="btn-eval-submit" class="btn btn-primary" ${noAttemptsLeft ? 'disabled' : ''}>
-          <i class="ti ti-send"></i> ${noAttemptsLeft ? 'Intentos máximos alcanzados' : (allowAI ? 'Enviar Evaluación y Calificar con IA' : 'Enviar Evaluación y Calificar')}
+        <button type="submit" id="btn-eval-submit" class="btn btn-primary">
+          <i class="ti ti-send"></i> ${allowAI ? 'Enviar Evaluación y Calificar con IA' : 'Enviar Evaluación y Calificar'}
         </button>
       </form>
+      `}
     `;
 
-    let remainingSec = durMin * 60;
-    let tabSwitches = 0;
-    const timerEl = document.getElementById('eval-timer-badge');
-    const proctorEl = document.getElementById('eval-proctor-badge');
-    if (!noAttemptsLeft) {
+    panel.querySelectorAll('[data-switch-ev]').forEach(b => {
+      b.onclick = () => {
+        clearExamWatchers();
+        startedEvalKey = null;
+        appState.activeEvalId = b.getAttribute('data-switch-ev');
+        renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams, allowAI);
+      };
+    });
+
+    const btnStartEval = document.getElementById('btn-start-eval');
+    if (btnStartEval) {
+      btnStartEval.onclick = () => {
+        startedEvalKey = evalKey;
+        renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams, allowAI);
+      };
+    }
+
+    const quizForm = document.getElementById('eval-quiz-form');
+    if (evalStarted && quizForm) {
+      let remainingSec = durMin * 60;
+      let tabSwitches = 0;
+      const timerEl = document.getElementById('eval-timer-badge');
+      const proctorEl = document.getElementById('eval-proctor-badge');
+
+      const submitEvalNow = async () => {
+        const submitBtn = document.getElementById('btn-eval-submit');
+        if (!submitBtn || submitBtn.disabled) return;
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<i class="ti ti-loader"></i> ${allowAI ? 'Calificando con Motor IA...' : 'Calificando evaluación...'}`;
+        try {
+          const answers = {};
+          const openResults = {};
+          for (const q of questions) {
+            if (q.tipo === 'abierta_llm') {
+              const txt = document.getElementById(`open_${q.id}`)?.value || '';
+              answers[q.id] = txt;
+              if (allowAI) {
+                openResults[q.id] = await gradeOpenAnswerWithLLM({
+                  questionText: q.texto,
+                  contextScenario: q.contextScenario,
+                  rubric: q.rubrica,
+                  keywords: q.palabrasClave,
+                  studentAnswer: txt,
+                  courseTitle: course.titulo
+                });
+              }
+            } else {
+              const checked = panel.querySelector(`input[name="q_${q.id}"]:checked`);
+              if (checked) answers[q.id] = checked.value;
+            }
+          }
+          clearExamWatchers();
+          startedEvalKey = null;
+          const hadCertBefore = Boolean(certObj);
+          const res = await apiAction('student.submitEval', { courseId: course.id, evalId: selectedEval.id, answers, openResults, tabSwitches });
+          showToast(`Obtuviste ${res.score}/20 (${res.passed ? 'APROBADO' : 'NO APROBADO'})`, res.passed ? 'success' : 'error');
+          if (res.certificateCode && !hadCertBefore) {
+            showToast(`¡Certificado Oficial ${res.certificateCode} emitido!`);
+            appState.classroomTab = 'cert';
+          }
+          renderClassroomProView(root);
+        } catch (_) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = `<i class="ti ti-send"></i> ${allowAI ? 'Enviar Evaluación y Calificar con IA' : 'Enviar Evaluación y Calificar'}`;
+        }
+      };
+
       activeExamTimer = setInterval(() => {
         remainingSec = Math.max(0, remainingSec - 1);
         const mm = String(Math.floor(remainingSec / 60)).padStart(2, '0');
         const ss = String(remainingSec % 60).padStart(2, '0');
         if (timerEl) timerEl.innerHTML = `<i class="ti ti-clock"></i> ${mm}:${ss}`;
-        if (remainingSec === 0) clearExamWatchers();
+        if (remainingSec === 0) {
+          clearExamWatchers();
+          showToast('Tiempo agotado: enviando tus respuestas actuales...', 'error');
+          submitEvalNow();
+        }
       }, 1000);
       activeProctorHandler = () => {
         if (document.hidden) {
@@ -853,52 +1083,8 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         }
       };
       document.addEventListener('visibilitychange', activeProctorHandler);
+      quizForm.onsubmit = (e) => { e.preventDefault(); submitEvalNow(); };
     }
-
-    panel.querySelectorAll('[data-switch-ev]').forEach(b => {
-      b.onclick = () => { appState.activeEvalId = b.getAttribute('data-switch-ev'); renderClassroomProView(root); };
-    });
-    document.getElementById('eval-quiz-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const submitBtn = document.getElementById('btn-eval-submit');
-      submitBtn.disabled = true;
-      submitBtn.innerHTML = `<i class="ti ti-loader"></i> ${allowAI ? 'Calificando con Motor IA...' : 'Calificando evaluación...'}`;
-      try {
-        const answers = {};
-        const openResults = {};
-        for (const q of questions) {
-          if (q.tipo === 'abierta_llm') {
-            const txt = document.getElementById(`open_${q.id}`)?.value || '';
-            answers[q.id] = txt;
-            if (allowAI) {
-              openResults[q.id] = await gradeOpenAnswerWithLLM({
-                questionText: q.texto,
-                contextScenario: q.contextScenario,
-                rubric: q.rubrica,
-                keywords: q.palabrasClave,
-                studentAnswer: txt,
-                courseTitle: course.titulo
-              });
-            }
-          } else {
-            const checked = panel.querySelector(`input[name="q_${q.id}"]:checked`);
-            if (checked) answers[q.id] = checked.value;
-          }
-        }
-        clearExamWatchers();
-        const hadCertBefore = Boolean(certObj);
-        const res = await apiAction('student.submitEval', { courseId: course.id, evalId: selectedEval.id, answers, openResults, tabSwitches });
-        showToast(`Obtuviste ${res.score}/20 (${res.passed ? 'APROBADO' : 'NO APROBADO'})`, res.passed ? 'success' : 'error');
-        if (res.certificateCode && !hadCertBefore) {
-          showToast(`¡Certificado Oficial ${res.certificateCode} emitido!`);
-          appState.classroomTab = 'cert';
-        }
-        renderClassroomProView(root);
-      } catch (_) {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = `<i class="ti ti-send"></i> ${allowAI ? 'Enviar Evaluación y Calificar con IA' : 'Enviar Evaluación y Calificar'}`;
-      }
-    };
     return;
   }
 
@@ -929,10 +1115,14 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
     const sendComment = async () => {
       const val = document.getElementById('cls-comment-input').value.trim();
       if (!val || !activeLec) return;
+      const sendBtn = document.getElementById('btn-cls-comment-send');
+      sendBtn.disabled = true;
       try {
         await apiAction('comment.add', { courseId: course.id, leccionId: activeLec.id, contenido: val });
-        renderClassroomProView(root);
-      } catch (_) {}
+        renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams, allowAI);
+      } catch (_) {
+        sendBtn.disabled = false;
+      }
     };
     document.getElementById('btn-cls-comment-send').onclick = sendComment;
     document.getElementById('cls-comment-input').onkeydown = (e) => {
@@ -951,13 +1141,28 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
     }
     const savedNote = enr.notes?.[activeLec.id] || '';
     panel.innerHTML = `
-      <h4 style="font-weight:800;margin-bottom:0.4rem"><i class="ti ti-notebook"></i> Mis Apuntes Privados (${escapeHTML(activeLec.titulo)})</h4>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.4rem">
+        <h4 style="font-weight:800"><i class="ti ti-notebook"></i> Mis Apuntes Privados (${escapeHTML(activeLec.titulo)})</h4>
+        <span id="cls-note-state" style="font-size:0.75rem;color:var(--text-muted);font-weight:700">${savedNote ? 'Guardado' : ''}</span>
+      </div>
       <textarea class="form-control" id="cls-note-text" rows="5" placeholder="Anota artículos legales, fórmulas o puntos clave de esta clase...">${escapeHTML(savedNote)}</textarea>
       <button class="btn btn-primary btn-sm" id="btn-save-note" style="margin-top:0.65rem"><i class="ti ti-device-floppy"></i> Guardar Apunte</button>
     `;
+    const noteEl = document.getElementById('cls-note-text');
+    const noteStateEl = document.getElementById('cls-note-state');
+    noteEl.oninput = () => {
+      if (noteStateEl) {
+        noteStateEl.textContent = 'Cambios sin guardar';
+        noteStateEl.style.color = 'var(--warning)';
+      }
+    };
     document.getElementById('btn-save-note').onclick = async () => {
       try {
-        await apiAction('student.saveNote', { courseId: course.id, lessonId: activeLec.id, note: document.getElementById('cls-note-text').value });
+        await apiAction('student.saveNote', { courseId: course.id, lessonId: activeLec.id, note: noteEl.value });
+        if (noteStateEl) {
+          noteStateEl.textContent = 'Guardado ✓';
+          noteStateEl.style.color = 'var(--primary)';
+        }
         showToast('Apunte guardado en tu cuaderno digital.');
       } catch (_) {}
     };
@@ -1079,9 +1284,12 @@ export function renderMyCertificatesView(root) {
               <h3 style="font-size:0.96rem;font-weight:800">${escapeHTML(cert.curso)}</h3>
               <div class="course-card-meta"><span><i class="ti ti-calendar"></i> Emitido: ${escapeHTML(cert.fecha)}${cert.fechaVencimiento ? ` • Vence: ${escapeHTML(cert.fechaVencimiento)}` : ''}</span></div>
               <div class="course-card-meta"><span><i class="ti ti-clock"></i> ${cert.horas || 150} horas académicas • Nota: ${cert.nota}/20</span></div>
-              <div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg-subtle);padding:0.45rem 0.65rem;border-radius:7px;margin-top:0.35rem">
-                <code style="font-size:0.72rem;font-weight:800;color:var(--primary)">${escapeHTML(cert.code)}</code>
-                <button class="btn-icon" style="width:26px;height:26px" data-copy-code="${escapeHTML(cert.code)}" title="Copiar código"><i class="ti ti-copy"></i></button>
+              <div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg-subtle);padding:0.45rem 0.65rem;border-radius:7px;margin-top:0.35rem;gap:0.35rem">
+                <code style="font-size:0.72rem;font-weight:800;color:var(--primary);overflow:hidden;text-overflow:ellipsis">${escapeHTML(cert.code)}</code>
+                <div style="display:flex;gap:0.25rem;flex-shrink:0">
+                  <button class="btn-icon" style="width:26px;height:26px" data-copy-code="${escapeHTML(cert.code)}" title="Copiar código"><i class="ti ti-copy"></i></button>
+                  <button class="btn-icon" style="width:26px;height:26px" data-share-cert="${escapeHTML(cert.code)}" title="Copiar enlace de verificación"><i class="ti ti-link"></i></button>
+                </div>
               </div>
               <div style="display:flex;gap:0.45rem;margin-top:0.65rem">
                 <button class="btn btn-primary" style="flex:1" data-dl-cert="${escapeHTML(cert.code)}" ${cert.estado === 'revocado' ? 'disabled' : ''}><i class="ti ti-download"></i> Descargar PDF</button>
@@ -1126,6 +1334,9 @@ export function renderMyCertificatesView(root) {
       showToast('Código copiado al portapapeles.');
     };
   });
+  root.querySelectorAll('[data-share-cert]').forEach(b => {
+    b.onclick = () => copyShareLink(`?verify=${encodeURIComponent(b.getAttribute('data-share-cert'))}`, 'Enlace de verificación');
+  });
   root.querySelectorAll('[data-dl-cert]').forEach(b => {
     b.onclick = () => {
       const cert = appState.db.certificates[b.getAttribute('data-dl-cert')];
@@ -1147,7 +1358,7 @@ export function renderMyCertificatesView(root) {
           <div class="form-group"><label>Horas Lectivas</label><input type="number" class="form-control" id="ext-hours" value="48"></div>
         </div>
         <div class="form-grid-2">
-          <div class="form-group"><label>Fecha de Emisión *</label><input type="date" class="form-control" id="ext-date" value="2026-10-15"></div>
+          <div class="form-group"><label>Fecha de Emisión *</label><input type="date" class="form-control" id="ext-date" value="${new Date().toISOString().slice(0, 10)}"></div>
           <div class="form-group"><label>Archivo PDF / Imagen</label><input type="file" class="form-control" id="ext-file"></div>
         </div>
         <button class="btn btn-primary" id="btn-save-ext" style="width:100%"><i class="ti ti-shield-lock"></i> Sellar con SHA-256 y Guardar</button>
@@ -1208,8 +1419,18 @@ export function renderMyProfileView(root) {
           <h4 style="font-size:0.9rem;font-weight:800;margin:1rem 0 0.35rem">Cambio de Contraseña</h4>
           <p style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.75rem">Si no deseas cambiar tu contraseña actual, deja estos campos en blanco.</p>
           <div class="form-grid-2">
-            <div class="form-group"><input type="password" class="form-control" id="pf-pass1" placeholder="Nueva Contraseña"></div>
-            <div class="form-group"><input type="password" class="form-control" id="pf-pass2" placeholder="Confirmar Nueva Contraseña"></div>
+            <div class="form-group">
+              <div style="position:relative">
+                <input type="password" class="form-control" id="pf-pass1" placeholder="Nueva Contraseña">
+                <button type="button" id="btn-pf-eye1" aria-label="Mostrar contraseña" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--text-muted);cursor:pointer"><i class="ti ti-eye"></i></button>
+              </div>
+            </div>
+            <div class="form-group">
+              <div style="position:relative">
+                <input type="password" class="form-control" id="pf-pass2" placeholder="Confirmar Nueva Contraseña">
+                <button type="button" id="btn-pf-eye2" aria-label="Mostrar confirmación" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--text-muted);cursor:pointer"><i class="ti ti-eye"></i></button>
+              </div>
+            </div>
           </div>
 
           <button class="btn btn-primary" id="btn-pf-save"><i class="ti ti-device-floppy"></i> Guardar Cambios</button>
@@ -1217,6 +1438,21 @@ export function renderMyProfileView(root) {
       </div>
     </div>
   `;
+
+  [
+    ['pf-pass1', 'btn-pf-eye1'],
+    ['pf-pass2', 'btn-pf-eye2']
+  ].forEach(([inpId, btnId]) => {
+    const btn = document.getElementById(btnId);
+    const inp = document.getElementById(inpId);
+    if (btn && inp) {
+      btn.onclick = () => {
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        btn.querySelector('i').className = show ? 'ti ti-eye-off' : 'ti ti-eye';
+      };
+    }
+  });
 
   document.getElementById('btn-pf-save').onclick = async () => {
     const p1 = document.getElementById('pf-pass1').value;

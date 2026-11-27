@@ -3,10 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>EduForge Enterprise V7 — Plataforma SaaS, Studio Académico & Aula Virtual</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <title>EduForge Enterprise — Plataforma de Formación Corporativa y Aula Virtual</title>
+  <meta name="description" content="Plataforma LMS multi-empresa B2B/B2C para capacitación técnica, cumplimiento SUNAFIL/ISO, evaluaciones y certificados verificables con código QR.">
+  <meta name="theme-color" content="#064e3b">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="EduForge Enterprise — Formación Corporativa y Aula Virtual">
+  <meta property="og:description" content="Capacitación industrial, gestión de licencias B2B, entregas prácticas y certificados verificables por QR.">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@600;700;800;900&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" crossorigin="anonymous"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -15,7 +26,7 @@
   <div id="impersonation-banner" class="impersonation-banner" style="display:none">
     <div class="imp-left">
       <i class="ti ti-eye-check"></i>
-      <span><strong>MODO SUPERVISIÓN MASTER:</strong> Visualizando exactamente el portal como <u id="imp-target-label"></u></span>
+      <span><strong>MODO SUPERVISIÓN MASTER:</strong> Visualizando el portal como <u id="imp-target-label"></u></span>
     </div>
     <button class="btn btn-sm btn-imp-exit" id="btn-exit-impersonation">
       <i class="ti ti-arrow-back-up"></i> Volver a Consola Master
@@ -25,17 +36,23 @@
   <!-- GLOBAL CYBER / PROMO RIBBON -->
   <div id="cyber-banner" class="cyber-banner" style="display:none"></div>
 
+  <!-- MOBILE DRAWER BACKDROP -->
+  <div class="mobile-backdrop" id="mobile-backdrop"></div>
+
   <!-- UNIFIED APP SHELL (PUBLIC + AUTHENTICATED) -->
   <div class="app-shell" id="app-shell">
     <!-- Left Sidebar -->
     <aside class="sidebar" id="app-sidebar">
       <div class="sidebar-top">
-        <div class="brand" id="brand-home-trigger" style="cursor:pointer">
-          <div class="brand-logo" id="sidebar-brand-logo">EF</div>
-          <div class="brand-text">
-            <span class="brand-name" id="sidebar-brand-name">EduForge</span>
-            <span class="brand-sub" id="sidebar-brand-sub">Enterprise LMS & B2B</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem">
+          <div class="brand" id="brand-home-trigger" style="cursor:pointer;flex:1;min-width:0">
+            <div class="brand-logo" id="sidebar-brand-logo">EF</div>
+            <div class="brand-text">
+              <span class="brand-name" id="sidebar-brand-name">EduForge</span>
+              <span class="brand-sub" id="sidebar-brand-sub">Enterprise LMS & B2B</span>
+            </div>
           </div>
+          <button class="btn-icon sidebar-mobile-close" id="btn-close-sidebar" aria-label="Cerrar menú"><i class="ti ti-x"></i></button>
         </div>
         <ul class="nav-list" id="sidebar-nav"></ul>
       </div>

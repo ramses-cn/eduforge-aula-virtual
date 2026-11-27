@@ -1,6 +1,6 @@
-// EduForge V6 — Nivel 1: Consola de Gobierno SaaS del Administrador Master (cesar.nieto.ore@gmail.com)
+// EduForge Enterprise V8 — Nivel 1: Consola de Gobierno SaaS del Administrador Master (cesar.nieto.ore@gmail.com)
 import {
-  appState, apiAction, navigateTo, formatMoney, openModal, closeModal, showToast, escapeHTML, getCurrencyFactor, getCertValidity
+  appState, apiAction, navigateTo, formatMoney, openModal, closeModal, confirmModal, copyShareLink, showToast, escapeHTML, getCurrencyFactor, getCertValidity
 } from './state.js';
 import { openCourseBuilderSection } from './company-views.js';
 import { routeAfterLogin } from './public-views.js';
@@ -41,7 +41,7 @@ export function renderMasterConsoleView(root) {
           <div>
             <span class="badge-pill" style="background:rgba(163,230,53,0.22);color:#d9f99d"><i class="ti ti-crown"></i> CONSOLA ADMINISTRADOR MASTER</span>
             <h2 style="font-size:1.5rem;font-weight:900;margin-top:0.25rem">Control Global de Licencias, Empresas, Finanzas y Ecosistema</h2>
-            <p style="font-size:0.82rem;color:rgba(255,255,255,0.82)">Titular Master: <strong>${escapeHTML(appState.realUser?.email || 'cesar.nieto.ore@gmail.com')}</strong> • Persistencia activa: <strong>${appState.mode === 'disk' ? 'Disco Local (database.json)' : 'Cloud Sync'}</strong></p>
+            <p style="font-size:0.82rem;color:rgba(255,255,255,0.82)">Titular Master: <strong>${escapeHTML(appState.realUser?.email || 'cesar.nieto.ore@gmail.com')}</strong> • Persistencia activa: <strong>${appState.mode === 'supabase' ? 'Supabase Cloud' : (appState.mode === 'disk' ? 'Almacenamiento Local' : 'Cloud Sync')}</strong></p>
           </div>
           <button class="btn btn-lime" id="btn-master-broadcast"><i class="ti ti-speakerphone"></i> Emitir Comunicado Global</button>
         </div>
@@ -237,9 +237,18 @@ export function renderMasterConsoleView(root) {
 
     body.querySelectorAll('[data-toggle-susp]').forEach(b => {
       b.onclick = async () => {
+        const b2bId = b.getAttribute('data-toggle-susp');
+        const status = b.getAttribute('data-next');
+        const ok = await confirmModal({
+          title: status === 'suspendida' ? 'Suspender licencia corporativa' : 'Reactivar licencia corporativa',
+          message: status === 'suspendida'
+            ? 'Los usuarios vinculados a esta empresa no podrán iniciar sesión mientras la licencia esté suspendida.'
+            : 'Se restaurará el acceso inmediato de la empresa y todo su personal.',
+          confirmLabel: status === 'suspendida' ? 'Suspender' : 'Reactivar',
+          danger: status === 'suspendida'
+        });
+        if (!ok) return;
         try {
-          const b2bId = b.getAttribute('data-toggle-susp');
-          const status = b.getAttribute('data-next');
           await apiAction('master.quickLicenseAdjust', { b2bId, status });
           showToast(`Estado de empresa actualizado a ${status.toUpperCase()}.`);
           renderMasterConsoleView(root);
@@ -468,20 +477,29 @@ export function renderMasterConsoleView(root) {
             <input type="text" class="form-control" id="llm-model" value="${escapeHTML(llm.model || 'gemini-2.5-flash')}" placeholder="gemini-2.5-flash / gpt-4o-mini">
           </div>
           <div class="form-group"><label>API Key (Opcional si usas Motor Experto)</label>
-            <input type="password" class="form-control" id="llm-key" value="${escapeHTML(llm.apiKey || '')}" placeholder="Solo requerido para proveedores Live">
+            <div style="position:relative">
+              <input type="password" class="form-control" id="llm-key" value="${escapeHTML(llm.apiKey || '')}" placeholder="Solo requerido para proveedores Live">
+              <button type="button" id="btn-llm-eye" aria-label="Mostrar API Key" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--text-muted);cursor:pointer"><i class="ti ti-eye"></i></button>
+            </div>
           </div>
         </div>
         <button class="btn btn-primary btn-sm" id="btn-llm-save"><i class="ti ti-device-floppy"></i> Guardar Configuración de Motor IA</button>
       </div>
 
       <div class="card">
-        <div class="card-header"><h3 class="card-title"><i class="ti ti-receipt"></i> Conciliación Global de Pedidos B2C (${orders.length})</h3></div>
+        <div class="card-header">
+          <h3 class="card-title"><i class="ti ti-receipt"></i> Conciliación Global de Pedidos B2C (${orders.length})</h3>
+          <div class="search-input-wrap" style="max-width:260px">
+            <i class="ti ti-search"></i>
+            <input type="text" class="form-control" id="m-orders-q" placeholder="Buscar pedido o cliente...">
+          </div>
+        </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Pedido</th><th>Cliente</th><th>Programa(s)</th><th>Importe</th><th>Método</th><th>Estado</th><th>Acciones</th></tr></thead>
-            <tbody>
-              ${orders.map(o => `
-                <tr>
+            <tbody id="m-orders-tbody">
+              ${orders.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:1.5rem">Sin pedidos registrados.</td></tr>` : orders.map(o => `
+                <tr data-search-row="${escapeHTML(`${o.id} ${o.cliente} ${o.email} ${o.estado}`.toLowerCase())}">
                   <td><strong>${escapeHTML(o.id)}</strong></td>
                   <td>${escapeHTML(o.cliente)}<div style="font-size:0.72rem;color:var(--text-muted)">${escapeHTML(o.email)}</div></td>
                   <td>${escapeHTML((o.cursos || []).join(', '))}</td>
@@ -501,6 +519,22 @@ export function renderMasterConsoleView(root) {
         </div>
       </div>
     `;
+
+    const llmEyeBtn = document.getElementById('btn-llm-eye');
+    const llmKeyInp = document.getElementById('llm-key');
+    if (llmEyeBtn && llmKeyInp) {
+      llmEyeBtn.onclick = () => {
+        const show = llmKeyInp.type === 'password';
+        llmKeyInp.type = show ? 'text' : 'password';
+        llmEyeBtn.querySelector('i').className = show ? 'ti ti-eye-off' : 'ti ti-eye';
+      };
+    }
+    document.getElementById('m-orders-q')?.addEventListener('input', e => {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll('#m-orders-tbody tr[data-search-row]').forEach(tr => {
+        tr.style.display = tr.getAttribute('data-search-row').includes(q) ? '' : 'none';
+      });
+    });
 
     document.getElementById('btn-llm-save').onclick = async () => {
       try {
@@ -542,8 +576,17 @@ export function renderMasterConsoleView(root) {
     };
     body.querySelectorAll('[data-del-cp]').forEach(b => {
       b.onclick = async () => {
+        const code = b.getAttribute('data-del-cp');
+        const ok = await confirmModal({
+          title: `Eliminar cupón ${code}`,
+          message: 'El código promocional dejará de funcionar inmediatamente en el checkout.',
+          confirmLabel: 'Eliminar Cupón',
+          danger: true
+        });
+        if (!ok) return;
         try {
-          await apiAction('master.saveCoupon', { action: 'delete', code: b.getAttribute('data-del-cp') });
+          await apiAction('master.saveCoupon', { action: 'delete', code });
+          showToast(`Cupón ${code} eliminado.`);
           renderMasterConsoleView(root);
         } catch (_) {}
       };
@@ -626,15 +669,21 @@ export function renderMasterConsoleView(root) {
       </div>
 
       <div class="card">
-        <div class="card-header"><h3 class="card-title"><i class="ti ti-certificate"></i> Registro Maestro y Auditoría de Certificados Emitidos (${certs.length})</h3></div>
+        <div class="card-header">
+          <h3 class="card-title"><i class="ti ti-certificate"></i> Registro Maestro y Auditoría de Certificados Emitidos (${certs.length})</h3>
+          <div class="search-input-wrap" style="max-width:260px">
+            <i class="ti ti-search"></i>
+            <input type="text" class="form-control" id="m-certs-q" placeholder="Buscar por código, DNI o titular...">
+          </div>
+        </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Código Oficial</th><th>Titular / DNI</th><th>Programa</th><th>Horas / Nota</th><th>Estado & Vigencia</th><th>Gobierno Master</th></tr></thead>
-            <tbody>
-              ${certs.map(ct => {
+            <tbody id="m-certs-tbody">
+              ${certs.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1.5rem">Sin certificados emitidos.</td></tr>` : certs.map(ct => {
                 const val = getCertValidity(ct);
                 return `
-                  <tr>
+                  <tr data-search-row="${escapeHTML(`${ct.code} ${ct.estudiante} ${ct.dni} ${ct.curso}`.toLowerCase())}">
                     <td><code style="font-size:0.74rem;font-weight:800;color:var(--primary)">${escapeHTML(ct.code)}</code></td>
                     <td><strong>${escapeHTML(ct.estudiante)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">DNI: ${escapeHTML(ct.dni)}</div></td>
                     <td>${escapeHTML(ct.curso)}</td>
@@ -645,9 +694,10 @@ export function renderMasterConsoleView(root) {
                     </td>
                     <td>
                       <div style="display:flex;gap:0.4rem;align-items:center">
-                        <button class="btn btn-sm ${ct.estado === 'vigente' ? 'btn-danger' : 'btn-primary'}" data-rev-cert="${escapeHTML(ct.code)}">
+                        <button class="btn btn-sm ${ct.estado === 'vigente' ? 'btn-danger' : 'btn-primary'}" data-rev-cert="${escapeHTML(ct.code)}" data-rev-state="${escapeHTML(ct.estado)}">
                           ${ct.estado === 'vigente' ? 'Revocar' : 'Reactivar'}
                         </button>
+                        <button class="btn-icon" data-share-mcert="${escapeHTML(ct.code)}" title="Copiar enlace de verificación"><i class="ti ti-link"></i></button>
                         <button class="btn-icon" data-dl-mcert="${escapeHTML(ct.code)}" title="Descargar PDF"><i class="ti ti-download"></i></button>
                       </div>
                     </td>
@@ -659,6 +709,12 @@ export function renderMasterConsoleView(root) {
         </div>
       </div>
     `;
+    document.getElementById('m-certs-q')?.addEventListener('input', e => {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll('#m-certs-tbody tr[data-search-row]').forEach(tr => {
+        tr.style.display = tr.getAttribute('data-search-row').includes(q) ? '' : 'none';
+      });
+    });
     document.getElementById('btn-au-save').onclick = async () => {
       try {
         await apiAction('master.saveSettings', {
@@ -673,12 +729,26 @@ export function renderMasterConsoleView(root) {
     };
     body.querySelectorAll('[data-rev-cert]').forEach(b => {
       b.onclick = async () => {
+        const code = b.getAttribute('data-rev-cert');
+        const isCurrentlyValid = b.getAttribute('data-rev-state') === 'vigente';
+        const ok = await confirmModal({
+          title: isCurrentlyValid ? `Revocar certificado ${code}` : `Reactivar certificado ${code}`,
+          message: isCurrentlyValid
+            ? 'El certificado aparecerá como REVOCADO en el validador público y bloqueará la descarga PDF hasta reactivarlo.'
+            : 'El certificado volverá a mostrarse como válido según su fecha de vencimiento.',
+          confirmLabel: isCurrentlyValid ? 'Revocar Certificado' : 'Reactivar',
+          danger: isCurrentlyValid
+        });
+        if (!ok) return;
         try {
-          await apiAction('master.toggleCertificateStatus', { code: b.getAttribute('data-rev-cert') });
+          await apiAction('master.toggleCertificateStatus', { code });
           showToast('Estado del certificado actualizado.');
           renderMasterConsoleView(root);
         } catch (_) {}
       };
+    });
+    body.querySelectorAll('[data-share-mcert]').forEach(b => {
+      b.onclick = () => copyShareLink(`?verify=${encodeURIComponent(b.getAttribute('data-share-mcert'))}`, 'Enlace de verificación');
     });
     body.querySelectorAll('[data-dl-mcert]').forEach(b => {
       b.onclick = () => generateCertificatePDF(db.certificates[b.getAttribute('data-dl-mcert')]);
@@ -694,17 +764,21 @@ export function renderMasterConsoleView(root) {
             <h3 class="card-title"><i class="ti ti-users"></i> Directorio Global de Cuentas y Modo Supervisión en Vivo (${users.length})</h3>
             <p style="font-size:0.8rem;color:var(--text-muted)">Inspecciona en tiempo real el portal exacto de cualquier empresa, colaborador o estudiante sin perder tu sesión Master.</p>
           </div>
+          <div class="search-input-wrap" style="max-width:260px">
+            <i class="ti ti-search"></i>
+            <input type="text" class="form-control" id="m-users-q" placeholder="Filtrar usuario o correo...">
+          </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Empresa B2B</th><th>Estado</th><th>Acceso IA</th><th>Acciones Master</th></tr></thead>
-            <tbody>
+            <tbody id="m-users-tbody">
               ${users.map(u => {
                 const compIA = u.b2bId ? Boolean(db.b2b[u.b2bId]?.habilitarIA) : Boolean(db.settings?.llm?.enableAIForB2C);
                 const effIA = u.rol === 'master' || Boolean(u.habilitarIA) || compIA;
                 const iaLabel = u.rol === 'master' ? 'Master' : (u.habilitarIA ? 'Activa (Propia)' : (compIA ? (u.b2bId ? 'Activa (Empresa)' : 'Activa (B2C)') : 'Sin IA'));
                 return `
-                <tr>
+                <tr data-search-row="${escapeHTML(`${u.nombre} ${u.apellido} ${u.email} ${u.dni || ''} ${u.rol}`.toLowerCase())}">
                   <td><strong>${escapeHTML(u.nombre)} ${escapeHTML(u.apellido)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">DNI: ${escapeHTML(u.dni || '-')}</div></td>
                   <td><code>${escapeHTML(u.email)}</code></td>
                   <td><span class="badge-pill ${u.rol === 'master' ? 'badge-warn' : (u.rol === 'empresa' ? 'badge-info' : 'badge-ok')}">${escapeHTML((u.rol || '').toUpperCase())}</span></td>
@@ -717,7 +791,7 @@ export function renderMasterConsoleView(root) {
                         <button class="btn btn-sm ${u.habilitarIA ? 'btn-secondary' : 'btn-primary'}" data-toggle-u-ia="${escapeHTML(u.email)}" title="Activar o desactivar funciones de IA para este cliente"><i class="ti ti-sparkles"></i> ${u.habilitarIA ? 'Quitar IA' : 'Activar IA'}</button>
                         <button class="btn btn-sm btn-primary" data-enroll-u="${escapeHTML(u.email)}"><i class="ti ti-school"></i> Matricular</button>
                         <button class="btn btn-sm btn-secondary" data-imp-user="${escapeHTML(u.email)}"><i class="ti ti-eye"></i> Ver como usuario</button>
-                        <button class="btn btn-sm ${u.activo !== false ? 'btn-danger' : 'btn-primary'}" data-toggle-u="${escapeHTML(u.email)}">${u.activo !== false ? 'Bloquear' : 'Activar'}</button>
+                        <button class="btn btn-sm ${u.activo !== false ? 'btn-danger' : 'btn-primary'}" data-toggle-u="${escapeHTML(u.email)}" data-u-active="${u.activo !== false ? '1' : '0'}">${u.activo !== false ? 'Bloquear' : 'Activar'}</button>
                       ` : `<span style="font-size:0.75rem;color:var(--text-muted);font-weight:700">Titular Master Protegido</span>`}
                     </div>
                   </td>
@@ -794,10 +868,29 @@ export function renderMasterConsoleView(root) {
         } catch (_) {}
       };
     });
+    document.getElementById('m-users-q')?.addEventListener('input', e => {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll('#m-users-tbody tr[data-search-row]').forEach(tr => {
+        tr.style.display = tr.getAttribute('data-search-row').includes(q) ? '' : 'none';
+      });
+    });
+
     body.querySelectorAll('[data-toggle-u]').forEach(b => {
       b.onclick = async () => {
+        const email = b.getAttribute('data-toggle-u');
+        const currentlyActive = b.getAttribute('data-u-active') === '1';
+        const ok = await confirmModal({
+          title: currentlyActive ? `Bloquear usuario ${email}` : `Reactivar usuario ${email}`,
+          message: currentlyActive
+            ? 'El usuario no podrá iniciar sesión hasta que lo reactives desde esta consola.'
+            : 'Se rehabilitará el acceso del usuario a la plataforma.',
+          confirmLabel: currentlyActive ? 'Bloquear' : 'Reactivar',
+          danger: currentlyActive
+        });
+        if (!ok) return;
         try {
-          await apiAction('master.toggleUserActive', { email: b.getAttribute('data-toggle-u') });
+          await apiAction('master.toggleUserActive', { email });
+          showToast('Estado de cuenta actualizado.');
           renderMasterConsoleView(root);
         } catch (_) {}
       };

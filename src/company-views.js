@@ -1,7 +1,7 @@
-// EduForge V7 — Nivel 2: Portal Cuentas Empresas (RR.HH. / Administración Corporativa B2B + Colaboradores / Instructores)
+// EduForge Enterprise V8 — Nivel 2: Portal Cuentas Empresas (RR.HH. / Administración Corporativa B2B + Colaboradores / Instructores)
 import {
   appState, apiAction, navigateTo, formatMoney, getCourseProgress, hasAIAccess,
-  getCertValidity, exportRowsToCSV, getCourseRatingStats, openModal, closeModal, showToast, escapeHTML
+  getCertValidity, exportRowsToCSV, getCourseRatingStats, openModal, closeModal, confirmModal, sanitizeUrl, showToast, escapeHTML
 } from './state.js';
 import { generateCertificatePDF, generateQuotePDF, generateCompanyAuditPDF } from './pdf-generators.js';
 import {
@@ -133,7 +133,8 @@ export function renderCompanyPortalView(root) {
       <div class="card">
         <div class="card-header">
           <h3 class="card-title"><i class="ti ti-shield-check"></i> Matriz de Cumplimiento de Capacitación (SUNAFIL / ISO)</h3>
-          <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center">
+            <div class="search-input-wrap" style="max-width:220px"><i class="ti ti-search"></i><input type="text" class="form-control" id="comp-audit-q" placeholder="Buscar personal o DNI..."></div>
             <button class="btn btn-sm btn-secondary" id="btn-export-audit-csv"><i class="ti ti-table-export"></i> Exportar Excel / CSV</button>
             <button class="btn btn-sm btn-primary" id="btn-export-audit-pdf"><i class="ti ti-file-download"></i> Exportar Auditoría PDF</button>
           </div>
@@ -141,9 +142,9 @@ export function renderCompanyPortalView(root) {
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Cliente / Colaborador</th><th>DNI</th><th>Unidad / Área</th><th>Cursos</th><th>Avance</th><th>Certificados</th><th>Vigencia / Recertificación</th></tr></thead>
-            <tbody>
-              ${clientMetrics.map(m => `
-                <tr>
+            <tbody id="comp-audit-tbody">
+              ${clientMetrics.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:1.5rem">Sin personal registrado en la empresa.</td></tr>` : clientMetrics.map(m => `
+                <tr data-search-row="${escapeHTML(`${m.nombre} ${m.apellido} ${m.email} ${m.dni || ''} ${m.area || ''}`.toLowerCase())}">
                   <td><strong>${escapeHTML(m.nombre)} ${escapeHTML(m.apellido)}</strong><div style="font-size:0.74rem;color:var(--text-muted)">${escapeHTML(m.email)}</div></td>
                   <td>${escapeHTML(m.dni || '-')}</td>
                   <td>${escapeHTML(m.area || '-')}</td>
@@ -163,6 +164,12 @@ export function renderCompanyPortalView(root) {
         </div>
       </div>
     `;
+    document.getElementById('comp-audit-q')?.addEventListener('input', e => {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll('#comp-audit-tbody tr[data-search-row]').forEach(tr => {
+        tr.style.display = tr.getAttribute('data-search-row').includes(q) ? '' : 'none';
+      });
+    });
     document.getElementById('btn-export-audit-pdf').onclick = () => generateCompanyAuditPDF(company, clientMetrics);
     document.getElementById('btn-export-audit-csv').onclick = () => {
       exportRowsToCSV(
@@ -192,7 +199,8 @@ export function renderCompanyPortalView(root) {
             <h3 class="card-title"><i class="ti ti-users-group"></i> Nómina de Clientes / Estudiantes de la Empresa</h3>
             <p style="font-size:0.78rem;color:var(--text-muted)">Cupos autorizados por el Administrador Master: <strong>${clients.length} ocupados de ${company.maxClients} disponibles</strong>.</p>
           </div>
-          <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center">
+            <div class="search-input-wrap" style="max-width:210px"><i class="ti ti-search"></i><input type="text" class="form-control" id="comp-clients-q" placeholder="Buscar cliente..."></div>
             <button class="btn btn-sm btn-secondary" id="btn-comp-csv-tpl"><i class="ti ti-file-spreadsheet"></i> Plantilla CSV</button>
             <button class="btn btn-sm btn-secondary" id="btn-comp-bulk-csv"><i class="ti ti-upload"></i> Importar CSV Masivo</button>
             <button class="btn btn-primary" id="btn-comp-new-client"><i class="ti ti-user-plus"></i> Registrar Nuevo Cliente</button>
@@ -202,11 +210,11 @@ export function renderCompanyPortalView(root) {
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Nombre Completo</th><th>DNI</th><th>Cargo / Área</th><th>Cursos Matriculados</th><th>Acción</th></tr></thead>
-            <tbody>
-              ${clientMetrics.map(cl => {
+            <tbody id="comp-clients-tbody">
+              ${clientMetrics.length === 0 ? `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:1.5rem">Sin trabajadores matriculados aún.</td></tr>` : clientMetrics.map(cl => {
                 const enrIds = Object.keys(appState.db?.enrollments?.[cl.email] || {});
                 return `
-                  <tr>
+                  <tr data-search-row="${escapeHTML(`${cl.nombre} ${cl.apellido} ${cl.email} ${cl.dni || ''} ${cl.area || ''}`.toLowerCase())}">
                     <td><strong>${escapeHTML(cl.nombre)} ${escapeHTML(cl.apellido)}</strong><div style="font-size:0.74rem;color:var(--text-muted)">${escapeHTML(cl.email)}</div></td>
                     <td>${escapeHTML(cl.dni || '-')}</td>
                     <td>${escapeHTML(cl.cargo || '-')} • <span style="color:var(--primary)">${escapeHTML(cl.area || '')}</span></td>
@@ -220,6 +228,13 @@ export function renderCompanyPortalView(root) {
         </div>
       </div>
     `;
+
+    document.getElementById('comp-clients-q')?.addEventListener('input', e => {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll('#comp-clients-tbody tr[data-search-row]').forEach(tr => {
+        tr.style.display = tr.getAttribute('data-search-row').includes(q) ? '' : 'none';
+      });
+    });
 
     document.getElementById('btn-comp-csv-tpl').onclick = () => {
       exportRowsToCSV(
@@ -259,12 +274,13 @@ export function renderCompanyPortalView(root) {
       `, true);
 
       const parseCSVText = (raw) => {
-        const lines = String(raw || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const cleanRaw = String(raw || '').replace(/^\uFEFF/, '');
+        const lines = cleanRaw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         const rows = [];
         for (const line of lines) {
-          const cols = line.split(/[;,]/).map(s => s.replace(/^"|"$/g, '').trim());
+          const cols = line.split(/[;,]/).map(s => s.replace(/^\uFEFF/, '').replace(/^["']|["']$/g, '').trim());
           if (!cols.length) continue;
-          const first = (cols[0] || '').toLowerCase();
+          const first = (cols[0] || '').replace(/^\uFEFF/, '').toLowerCase();
           if (first === 'nombre' || first === 'nombres') continue;
           rows.push({
             nombre: cols[0] || '',
@@ -278,11 +294,25 @@ export function renderCompanyPortalView(root) {
         return rows;
       };
 
+      const existingEmails = new Set((appState.db?.users || []).map(u => u.email.toLowerCase()));
       const txtEl = document.getElementById('bulk-csv-text');
       const prevEl = document.getElementById('bulk-csv-preview');
       const refreshCount = () => {
         const parsed = parseCSVText(txtEl.value);
-        prevEl.textContent = `${parsed.length} trabajador(es) detectados • Cupos disponibles: ${remaining}`;
+        let validNew = 0;
+        let dupes = 0;
+        let invalid = 0;
+        const seen = new Set();
+        for (const r of parsed) {
+          const em = (r.email || '').toLowerCase();
+          if (!r.nombre || !r.apellido || !em.includes('@')) { invalid++; continue; }
+          if (existingEmails.has(em) || seen.has(em)) { dupes++; continue; }
+          seen.add(em);
+          validNew++;
+        }
+        const fitCount = Math.min(validNew, remaining);
+        const overQuota = Math.max(0, validNew - remaining);
+        prevEl.innerHTML = `${parsed.length} fila(s): <strong>${fitCount} lista(s)</strong>${dupes ? ` • ${dupes} duplicada(s)` : ''}${invalid ? ` • <span style="color:var(--danger)">${invalid} inválida(s)</span>` : ''}${overQuota ? ` • <span style="color:var(--warning)">${overQuota} sin cupo</span>` : ''} (Cupos disponibles: ${remaining})`;
       };
       txtEl.oninput = refreshCount;
       document.getElementById('bulk-csv-file').onchange = (e) => {
@@ -593,7 +623,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
 
       <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:1.15rem">
         <label style="font-weight:800;font-size:0.84rem">Programa a gestionar:</label>
-        <select class="form-control" id="cb-select-course" style="width:auto;min-width:300px;max-width:520px;font-weight:700">
+        <select class="form-control" id="cb-select-course" style="flex:1 1 260px;min-width:0;width:100%;max-width:520px;font-weight:700">
           ${courses.map(c => {
             const ownerTag = c.ownerB2B ? `In-House ${appState.db?.b2b?.[c.ownerB2B]?.siglas || c.ownerB2B}` : formatMoney(c.precio);
             return `<option value="${escapeHTML(c.id)}" ${selectedCourse?.id === c.id ? 'selected' : ''}>${escapeHTML(c.titulo)} (${escapeHTML(ownerTag)})</option>`;
@@ -640,6 +670,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
                   </div>
                   ${canEditSelected ? `
                     <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+                      <button class="btn btn-sm btn-secondary" data-add-lec-mod="${escapeHTML(m.id)}"><i class="ti ti-plus"></i> Clase</button>
                       <button class="btn btn-sm ${ev ? 'btn-secondary' : 'btn-primary'}" data-cfg-eval="${escapeHTML(m.id)}"><i class="ti ${allowAI ? 'ti-sparkles' : 'ti-clipboard-check'}"></i> ${allowAI ? (ev ? 'Evaluación / Preguntas LLM' : '+ Crear Evaluación LLM') : (ev ? 'Configurar Evaluación' : '+ Crear Evaluación')}</button>
                       <button class="btn-icon" data-ren-mod="${escapeHTML(m.id)}" title="Renombrar semana"><i class="ti ti-pencil"></i></button>
                       <button class="btn-icon" data-del-mod="${escapeHTML(m.id)}" title="Eliminar semana"><i class="ti ti-trash" style="color:var(--danger)"></i></button>
@@ -892,6 +923,11 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
 
   const openCourseMetaModal = (courseToEdit = null) => {
     let draftModulos = null;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const defaultEndObj = new Date();
+    defaultEndObj.setDate(defaultEndObj.getDate() + 45);
+    const defaultEndStr = defaultEndObj.toISOString().slice(0, 10);
+    const curUser = appState.user || {};
     openModal(`
       <h3 style="font-size:1.2rem;font-weight:900;margin-bottom:0.85rem">${courseToEdit ? 'Editar Programa, Vigencia y Precios' : 'Crear Nuevo Programa (Manual o Asistido por IA)'}</h3>
       <div class="form-group"><label>Título del Programa *</label><input type="text" class="form-control" id="cm-titulo" value="${escapeHTML(courseToEdit?.titulo || '')}" placeholder="Ej: Seguridad Basada en el Comportamiento y Normativa ISO"></div>
@@ -914,8 +950,8 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         <div class="form-group"><label>Código Corto (3 letras)</label><input type="text" class="form-control" id="cm-cod" value="${escapeHTML(courseToEdit?.codigo || 'CUR')}"></div>
       </div>
       <div class="form-grid-3">
-        <div class="form-group"><label>Fecha Inicio</label><input type="date" class="form-control" id="cm-fini" value="${escapeHTML(courseToEdit?.fechaInicio || '2026-11-30')}"></div>
-        <div class="form-group"><label>Fecha Fin</label><input type="date" class="form-control" id="cm-ffin" value="${escapeHTML(courseToEdit?.fechaFin || '2027-01-30')}"></div>
+        <div class="form-group"><label>Fecha Inicio</label><input type="date" class="form-control" id="cm-fini" value="${escapeHTML(courseToEdit?.fechaInicio || todayStr)}"></div>
+        <div class="form-group"><label>Fecha Fin</label><input type="date" class="form-control" id="cm-ffin" value="${escapeHTML(courseToEdit?.fechaFin || defaultEndStr)}"></div>
         <div class="form-group"><label>Estado Convocatoria</label>
           <select class="form-control" id="cm-conv">
             <option value="abierta" ${courseToEdit?.convocatoria !== 'cerrada' ? 'selected' : ''}>Abierta (Matrícula Activa)</option>
@@ -932,12 +968,12 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         </div>
       ` : ''}
       <div class="form-grid-2">
-        <div class="form-group"><label>Docente Nombre</label><input type="text" class="form-control" id="cm-pnom" value="${escapeHTML(courseToEdit?.profesor?.nombre || 'Ing. José')}"></div>
-        <div class="form-group"><label>Docente Apellido</label><input type="text" class="form-control" id="cm-pape" value="${escapeHTML(courseToEdit?.profesor?.apellido || 'Saucedo')}"></div>
+        <div class="form-group"><label>Docente Nombre</label><input type="text" class="form-control" id="cm-pnom" value="${escapeHTML(courseToEdit?.profesor?.nombre || curUser.nombre || 'Docente')}"></div>
+        <div class="form-group"><label>Docente Apellido</label><input type="text" class="form-control" id="cm-pape" value="${escapeHTML(courseToEdit?.profesor?.apellido || curUser.apellido || 'Especialista')}"></div>
       </div>
       <div class="form-grid-2">
-        <div class="form-group"><label>Enlace Grupo WhatsApp</label><input type="text" class="form-control" id="cm-wa" value="${escapeHTML(courseToEdit?.whatsappGroup || 'https://rebrand.ly/ssomacipg')}"></div>
-        <div class="form-group"><label>Enlace Asesor Académico</label><input type="text" class="form-control" id="cm-asesor" value="${escapeHTML(courseToEdit?.asesorUrl || 'https://wa.me/51901931739')}"></div>
+        <div class="form-group"><label>Enlace Grupo WhatsApp (Opcional)</label><input type="url" class="form-control" id="cm-wa" value="${escapeHTML(courseToEdit?.whatsappGroup && courseToEdit.whatsappGroup !== '#' ? courseToEdit.whatsappGroup : '')}" placeholder="https://chat.whatsapp.com/..."></div>
+        <div class="form-group"><label>Enlace Asesor Académico (Opcional)</label><input type="url" class="form-control" id="cm-asesor" value="${escapeHTML(courseToEdit?.asesorUrl && courseToEdit.asesorUrl !== '#' ? courseToEdit.asesorUrl : '')}" placeholder="https://wa.me/51..."></div>
       </div>
       <div class="form-grid-2">
         <div class="form-group"><label>URL Brochure (PDF)</label><input type="text" class="form-control" id="cm-brochure" value="${escapeHTML(courseToEdit?.brochure || '')}" placeholder="https://..."></div>
@@ -1083,7 +1119,10 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         <div class="form-group"><label>Duración</label><input type="text" class="form-control" id="lm-dur" value="${escapeHTML(lec?.duracion || '2h 00m')}"></div>
         <div class="form-group"><label>Fecha / Hora (En Vivo)</label><input type="text" class="form-control" id="lm-fecha" value="${escapeHTML(lec?.fechaProgramada || '')}" placeholder="Ej: 15/11 19:00"></div>
       </div>
-      <div class="form-group"><label>URL Video Embed o Enlace Sala Zoom</label><input type="text" class="form-control" id="lm-url" value="${escapeHTML(lec?.esEnVivo ? (lec?.zoomUrl || '') : (lec?.video_url || 'https://www.youtube.com/embed/uPCbjEoV2Jc'))}"></div>
+      <div class="form-group">
+        <label id="lm-url-label">${lec?.esEnVivo ? 'Enlace de Sala Zoom / Meet' : 'URL de Video (YouTube, Vimeo o Embed)'}</label>
+        <input type="url" class="form-control" id="lm-url" value="${escapeHTML(lec?.esEnVivo ? (lec?.zoomUrl || '') : (lec?.video_url || ''))}" placeholder="${lec?.esEnVivo ? 'https://zoom.us/j/...' : 'https://www.youtube.com/watch?v=... o /embed/...'}">
+      </div>
       <div class="form-group"><label>Resumen Académico</label><textarea class="form-control" id="lm-cont" rows="2">${escapeHTML(lec?.contenido || '')}</textarea></div>
 
       <div style="border:1px solid var(--border);border-radius:10px;padding:0.85rem;margin-bottom:0.85rem;background:var(--bg-page)">
@@ -1110,12 +1149,24 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
       <button class="btn btn-primary" id="btn-lm-save" style="width:100%">Guardar Lección y Materiales</button>
     `, true);
 
+    const lmLiveSel = document.getElementById('lm-live');
+    const lmUrlInput = document.getElementById('lm-url');
+    const lmUrlLabel = document.getElementById('lm-url-label');
+    if (lmLiveSel && lmUrlInput && lmUrlLabel) {
+      lmLiveSel.onchange = () => {
+        const isLive = lmLiveSel.value === 'yes';
+        lmUrlLabel.textContent = isLive ? 'Enlace de Sala Zoom / Meet' : 'URL de Video (YouTube, Vimeo o Embed)';
+        lmUrlInput.placeholder = isLive ? 'https://zoom.us/j/...' : 'https://www.youtube.com/watch?v=... o /embed/...';
+      };
+    }
+
     const syncRecsFromDOM = () => {
       document.querySelectorAll('.lm-rec-row').forEach((row, idx) => {
         if (!recursosDraft[idx]) return;
         recursosDraft[idx].nombre = row.querySelector('.rec-name')?.value || '';
         recursosDraft[idx].tipo = row.querySelector('.rec-type')?.value || 'pdf';
-        recursosDraft[idx].url = row.querySelector('.rec-url')?.value || '';
+        const urlInp = row.querySelector('.rec-url');
+        if (urlInp) recursosDraft[idx].url = urlInp.value || '';
       });
     };
 
@@ -1127,16 +1178,22 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         box.innerHTML = `<div style="font-size:0.78rem;color:var(--text-muted)">Sin adjuntos aún. Agrega un PDF, Excel, Word, PPT, video o enlace externo.</div>`;
         return;
       }
-      box.innerHTML = recursosDraft.map((r, idx) => `
+      box.innerHTML = recursosDraft.map((r, idx) => {
+        const isData = String(r.url || '').startsWith('data:');
+        return `
         <div class="lm-rec-row" style="display:grid;grid-template-columns:1.2fr 0.7fr 1.4fr auto;gap:0.4rem;align-items:center">
           <input type="text" class="form-control rec-name" placeholder="Nombre del material" value="${escapeHTML(r.nombre)}">
           <select class="form-control rec-type">
             ${['pdf', 'excel', 'word', 'ppt', 'video', 'enlace'].map(t => `<option value="${t}" ${r.tipo === t ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('')}
           </select>
-          <input type="text" class="form-control rec-url" placeholder="https://... o archivo subido" value="${escapeHTML(r.url)}">
+          ${isData
+            ? `<div class="file-chip"><i class="ti ti-paperclip"></i><span>Archivo adjunto local</span></div>`
+            : `<input type="url" class="form-control rec-url" placeholder="https://..." value="${escapeHTML(r.url)}">`
+          }
           <button type="button" class="btn-icon" data-rm-rec="${idx}" title="Quitar"><i class="ti ti-x" style="color:var(--danger)"></i></button>
         </div>
-      `).join('');
+      `;
+      }).join('');
       box.querySelectorAll('[data-rm-rec]').forEach(btn => {
         btn.onclick = () => {
           syncRecsFromDOM();
@@ -1189,7 +1246,12 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
       try {
         syncRecsFromDOM();
         const isLive = document.getElementById('lm-live').value === 'yes';
-        const urlVal = document.getElementById('lm-url').value.trim();
+        const rawUrlVal = document.getElementById('lm-url').value.trim();
+        const urlVal = isLive ? sanitizeUrl(rawUrlVal) : (rawUrlVal ? sanitizeUrl(rawUrlVal, { embedOnly: true }) : '');
+        if (!isLive && rawUrlVal && !urlVal) {
+          showToast('Usa una URL válida de YouTube, Vimeo o Loom.', 'error');
+          return;
+        }
         const cleanedRecs = recursosDraft.filter(r => r.nombre.trim() && r.url.trim());
         await apiAction('course.saveLesson', {
           courseId: selectedCourse.id,
@@ -1446,7 +1508,13 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
     const btnDelEv = document.getElementById('btn-evb-del');
     if (btnDelEv) {
       btnDelEv.onclick = async () => {
-        if (!confirm('¿Eliminar la evaluación de esta semana?')) return;
+        const ok = await confirmModal({
+          title: 'Eliminar evaluación',
+          message: `¿Eliminar permanentemente la evaluación de "${mod.titulo}"?`,
+          confirmLabel: 'Eliminar Evaluación',
+          danger: true
+        });
+        if (!ok) return;
         try {
           await apiAction('course.saveEvaluation', { courseId: selectedCourse.id, moduloId: mod.id, action: 'delete' });
           closeModal();
@@ -1478,7 +1546,13 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
   const btnDeleteCourse = document.getElementById('btn-cb-delete-course');
   if (btnDeleteCourse && selectedCourse) {
     btnDeleteCourse.onclick = async () => {
-      if (!confirm(`¿Eliminar permanentemente "${selectedCourse.titulo}"?`)) return;
+      const ok = await confirmModal({
+        title: 'Eliminar programa permanentemente',
+        message: `Se eliminará "${selectedCourse.titulo}" junto con todas sus semanas, clases y evaluaciones.`,
+        confirmLabel: 'Eliminar Programa',
+        danger: true
+      });
+      if (!ok) return;
       try {
         await apiAction('course.delete', { courseId: selectedCourse.id });
         appState.selectedCourseId = null;
@@ -1491,6 +1565,9 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
   const btnAddMod = document.getElementById('btn-cb-add-mod');
   if (btnAddMod && selectedCourse) btnAddMod.onclick = () => openModuleModal(null);
 
+  container.querySelectorAll('[data-add-lec-mod]').forEach(b => {
+    b.onclick = () => openLecModal(null, b.getAttribute('data-add-lec-mod'));
+  });
   container.querySelectorAll('[data-ren-mod]').forEach(b => {
     b.onclick = () => {
       const m = selectedCourse.modulos.find(x => x.id === b.getAttribute('data-ren-mod'));
@@ -1499,7 +1576,13 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
   });
   container.querySelectorAll('[data-del-mod]').forEach(b => {
     b.onclick = async () => {
-      if (!confirm('¿Eliminar esta semana junto con sus clases y evaluación?')) return;
+      const ok = await confirmModal({
+        title: 'Eliminar semana completa',
+        message: '¿Eliminar esta semana junto con todas sus clases, materiales y evaluación?',
+        confirmLabel: 'Eliminar Semana',
+        danger: true
+      });
+      if (!ok) return;
       try {
         await apiAction('course.saveModule', { courseId: selectedCourse.id, moduloId: b.getAttribute('data-del-mod'), action: 'delete' });
         showToast('Semana eliminada.');
@@ -1528,13 +1611,18 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
   });
   container.querySelectorAll('[data-del-lec]').forEach(b => {
     b.onclick = async () => {
-      if (confirm('¿Eliminar esta clase permanentemente?')) {
-        try {
-          await apiAction('course.saveLesson', { courseId: selectedCourse.id, lessonId: b.getAttribute('data-del-lec'), action: 'delete' });
-          showToast('Clase eliminada.');
-          refreshFn();
-        } catch (_) {}
-      }
+      const ok = await confirmModal({
+        title: 'Eliminar clase',
+        message: '¿Eliminar esta clase y sus adjuntos de forma permanente?',
+        confirmLabel: 'Eliminar Clase',
+        danger: true
+      });
+      if (!ok) return;
+      try {
+        await apiAction('course.saveLesson', { courseId: selectedCourse.id, lessonId: b.getAttribute('data-del-lec'), action: 'delete' });
+        showToast('Clase eliminada.');
+        refreshFn();
+      } catch (_) {}
     };
   });
 }

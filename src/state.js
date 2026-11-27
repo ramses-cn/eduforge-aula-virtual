@@ -1,4 +1,20 @@
-// EduForge V6 — Shared Reactive State, API Dispatcher, Currency & Escaping Utilities
+// EduForge Enterprise V8 — Shared Reactive State, Security/URL Helpers, API Dispatcher & Modals
+
+function loadSafeStorage(key, fallback) {
+  try {
+    return localStorage.getItem(key) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveSafeStorage(key, val) {
+  try {
+    localStorage.setItem(key, val);
+  } catch (err) {
+    console.warn('No se pudo guardar en localStorage:', err);
+  }
+}
 
 export const appState = {
   mode: 'disk',
@@ -13,8 +29,9 @@ export const appState = {
   classroomTab: 'about',
   masterTab: 'dashboard',
   companyTab: 'overview',
+  collapsedModules: {},
   cart: loadSafeCart(),
-  theme: localStorage.getItem('eduforge_v5_theme') || 'light',
+  theme: loadSafeStorage('eduforge_v5_theme', 'light'),
   filters: {
     q: '',
     categoria: 'ALL',
@@ -30,7 +47,7 @@ export const appState = {
 
 function loadSafeCart() {
   try {
-    const parsed = JSON.parse(localStorage.getItem('eduforge_v5_cart') || '[]');
+    const parsed = JSON.parse(loadSafeStorage('eduforge_v5_cart', '[]'));
     return Array.isArray(parsed) ? parsed.filter(x => typeof x === 'string') : [];
   } catch {
     return [];
@@ -44,6 +61,67 @@ export function escapeHTML(val) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+const SAFE_EMBED_PREFIXES = [
+  'https://www.youtube.com/embed/',
+  'https://www.youtube-nocookie.com/embed/',
+  'https://player.vimeo.com/video/',
+  'https://www.loom.com/embed/'
+];
+
+const SAFE_DATA_MIME_PREFIXES = [
+  'data:application/pdf;',
+  'data:image/png;',
+  'data:image/jpeg;',
+  'data:image/webp;',
+  'data:text/csv;',
+  'data:text/plain;',
+  'data:application/vnd.openxmlformats-officedocument.',
+  'data:application/vnd.ms-excel;',
+  'data:application/msword;'
+];
+
+export function sanitizeUrl(raw, { allowData = false, embedOnly = false } = {}) {
+  const s = String(raw || '').trim();
+  if (!s || s === '#') return '';
+  const lower = s.toLowerCase();
+  if (lower.startsWith('javascript:') || lower.startsWith('vbscript:') || lower.startsWith('data:text/html') || lower.startsWith('data:image/svg+xml')) {
+    return '';
+  }
+
+  if (embedOnly) {
+    let normalized = s;
+    const ytWatch = s.match(/^https?:\/\/(?:www\.)?youtube\.com\/watch\?(?:.*&)?v=([A-Za-z0-9_-]{6,})/i);
+    const ytShort = s.match(/^https?:\/\/youtu\.be\/([A-Za-z0-9_-]{6,})/i);
+    const vimeo = s.match(/^https?:\/\/(?:www\.)?vimeo\.com\/(\d+)/i);
+    if (ytWatch) normalized = `https://www.youtube.com/embed/${ytWatch[1]}`;
+    else if (ytShort) normalized = `https://www.youtube.com/embed/${ytShort[1]}`;
+    else if (vimeo) normalized = `https://player.vimeo.com/video/${vimeo[1]}`;
+    return SAFE_EMBED_PREFIXES.some(pref => normalized.startsWith(pref)) ? normalized : '';
+  }
+
+  if (lower.startsWith('data:')) {
+    if (!allowData) return '';
+    return SAFE_DATA_MIME_PREFIXES.some(pref => lower.startsWith(pref)) ? s : '';
+  }
+
+  if (lower.startsWith('https://') || lower.startsWith('http://')) {
+    return s;
+  }
+  return '';
+}
+
+export async function copyShareLink(relativeOrAbs, label = 'Enlace') {
+  try {
+    const abs = relativeOrAbs.startsWith('http')
+      ? relativeOrAbs
+      : new URL(relativeOrAbs, `${window.location.origin}${window.location.pathname}`).href;
+    await navigator.clipboard.writeText(abs);
+    showToast(`${label} copiado al portapapeles.`);
+  } catch {
+    showToast('No se pudo copiar automáticamente.', 'error');
+  }
 }
 
 export function hasAIAccess(user = appState.user, db = appState.db) {
@@ -68,6 +146,51 @@ export function onStateChange(fn, chromeFn = null) {
   chromeCallback = chromeFn;
 }
 
+let onLeaveViewHook = null;
+export function registerViewLeaveHook(fn) {
+  onLeaveViewHook = fn;
+}
+
+export function syncHashFromState() {
+  try {
+    const parts = [appState.view];
+    if (appState.view === 'classroom' || appState.view === 'course-detail') {
+      if (appState.selectedCourseId) parts.push(encodeURIComponent(appState.selectedCourseId));
+      if (appState.view === 'classroom' && appState.activeLessonId) parts.push(encodeURIComponent(appState.activeLessonId));
+    } else if (appState.view === 'master' && appState.masterTab) {
+      parts.push(encodeURIComponent(appState.masterTab));
+    } else if (appState.view === 'company' && appState.companyTab) {
+      parts.push(encodeURIComponent(appState.companyTab));
+    }
+    const nextHash = `#/${parts.join('/')}`;
+    if (window.location.hash !== nextHash) {
+      history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+    }
+  } catch {}
+}
+
+export function parseHashToRoute() {
+  try {
+    const h = (window.location.hash || '').replace(/^#\/?/, '');
+    if (!h) return null;
+    const segs = h.split('/').filter(Boolean).map(s => decodeURIComponent(s));
+    if (!segs.length) return null;
+    const [view, a, b] = segs;
+    const res = { view };
+    if (view === 'classroom' || view === 'course-detail') {
+      if (a) res.selectedCourseId = a;
+      if (view === 'classroom' && b) res.activeLessonId = b;
+    } else if (view === 'master' && a) {
+      res.masterTab = a;
+    } else if (view === 'company' && a) {
+      res.companyTab = a;
+    }
+    return res;
+  } catch {
+    return null;
+  }
+}
+
 export async function refreshBootstrap() {
   const res = await fetch('/api/bootstrap');
   if (!res.ok) throw new Error(`HTTP ${res.status} al cargar /api/bootstrap`);
@@ -82,15 +205,23 @@ export async function refreshBootstrap() {
 }
 
 export async function apiAction(type, payload = {}) {
-  const res = await fetch('/api/action', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type, payload })
-  });
-  const data = await res.json();
+  let res;
+  let data = {};
+  try {
+    res = await fetch('/api/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, payload })
+    });
+    const text = await res.text();
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+  } catch (netErr) {
+    showToast('Error de conexión al procesar la solicitud.', 'error');
+    throw netErr;
+  }
   if (!res.ok) {
     showToast(data.error || 'Ocurrió un error al procesar la solicitud.', 'error');
-    throw new Error(data.error || 'API Error');
+    throw new Error(data.error || `HTTP ${res.status}`);
   }
   await refreshBootstrap();
   if (chromeCallback) chromeCallback();
@@ -98,10 +229,17 @@ export async function apiAction(type, payload = {}) {
 }
 
 export function navigateTo(view, extra = {}) {
+  if (onLeaveViewHook) {
+    try { onLeaveViewHook(appState.view, view); } catch {}
+  }
   Object.assign(appState, extra);
   appState.view = view;
   const sb = document.getElementById('app-sidebar');
   if (sb) sb.classList.remove('mobile-open');
+  const mb = document.getElementById('mobile-backdrop');
+  if (mb) mb.classList.remove('open');
+  document.body.classList.remove('sidebar-scroll-lock');
+  syncHashFromState();
   if (renderCallback) renderCallback();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -128,7 +266,7 @@ export function applyBrandingAndTheme() {
 
 export function toggleTheme() {
   appState.theme = appState.theme === 'light' ? 'dark' : 'light';
-  localStorage.setItem('eduforge_v5_theme', appState.theme);
+  saveSafeStorage('eduforge_v5_theme', appState.theme);
   applyBrandingAndTheme();
   if (renderCallback) renderCallback();
 }
@@ -140,7 +278,7 @@ export function formatMoney(amount, alreadyInCurrency = null) {
   if (isNaN(num)) return escapeHTML(amount);
   if (num === 0) return 'Gratis';
   const converted = alreadyInCurrency ? num : num * getCurrencyFactor(curr);
-  const sym = curr === 'PEN' ? 'PEN ' : (curr === 'EUR' ? 'EUR €' : 'USD $');
+  const sym = curr === 'PEN' ? 'S/ ' : (curr === 'EUR' ? 'EUR €' : 'USD $');
   return `${sym}${converted.toFixed(2)}`;
 }
 
@@ -217,7 +355,7 @@ export function getCourseProgress(email, course) {
 export function addToCart(courseId) {
   if (!appState.cart.includes(courseId)) {
     appState.cart.push(courseId);
-    localStorage.setItem('eduforge_v5_cart', JSON.stringify(appState.cart));
+    saveSafeStorage('eduforge_v5_cart', JSON.stringify(appState.cart));
     showToast('Curso añadido al carrito.');
     if (chromeCallback) chromeCallback();
   } else {
@@ -227,29 +365,78 @@ export function addToCart(courseId) {
 
 export function removeFromCart(courseId) {
   appState.cart = appState.cart.filter(id => id !== courseId);
-  localStorage.setItem('eduforge_v5_cart', JSON.stringify(appState.cart));
+  saveSafeStorage('eduforge_v5_cart', JSON.stringify(appState.cart));
   if (chromeCallback) chromeCallback();
 }
 
 export function clearCart() {
   appState.cart = [];
-  localStorage.setItem('eduforge_v5_cart', '[]');
+  saveSafeStorage('eduforge_v5_cart', '[]');
   if (chromeCallback) chromeCallback();
 }
 
+let pendingConfirmResolve = null;
+
 export function openModal(html, wide = false) {
+  if (pendingConfirmResolve) {
+    const fn = pendingConfirmResolve;
+    pendingConfirmResolve = null;
+    fn(false);
+  }
   const overlay = document.getElementById('modal-overlay');
   const card = document.getElementById('modal-card');
   const body = document.getElementById('modal-body');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
   card.classList.toggle('wide', wide);
   body.innerHTML = html;
+  card.scrollTop = 0;
   overlay.classList.add('open');
   document.body.classList.add('has-modal-open');
+  setTimeout(() => {
+    const first = body.querySelector('input:not([type="hidden"]), select, textarea, button.btn-primary, button');
+    if (first && typeof first.focus === 'function') first.focus();
+  }, 30);
 }
 
 export function closeModal() {
-  document.getElementById('modal-overlay').classList.remove('open');
+  document.getElementById('modal-overlay')?.classList.remove('open');
   document.body.classList.remove('has-modal-open');
+  if (pendingConfirmResolve) {
+    const fn = pendingConfirmResolve;
+    pendingConfirmResolve = null;
+    fn(false);
+  }
+}
+
+export function confirmModal({ title = 'Confirmar acción', message = '', confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', danger = false } = {}) {
+  return new Promise((resolve) => {
+    openModal(`
+      <div style="display:flex;align-items:flex-start;gap:0.75rem;margin-bottom:0.85rem;padding-right:2rem">
+        <div style="width:40px;height:40px;border-radius:10px;background:${danger ? 'var(--danger-soft)' : 'var(--primary-soft)'};color:${danger ? 'var(--danger)' : 'var(--primary)'};display:flex;align-items:center;justify-content:center;font-size:1.25rem;flex-shrink:0">
+          <i class="ti ${danger ? 'ti-alert-triangle' : 'ti-help'}"></i>
+        </div>
+        <div>
+          <h3 style="font-size:1.12rem;font-weight:900;margin-bottom:0.25rem">${escapeHTML(title)}</h3>
+          <p style="font-size:0.86rem;color:var(--text-secondary);line-height:1.45">${escapeHTML(message)}</p>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:0.55rem;margin-top:1.15rem">
+        <button type="button" class="btn btn-secondary" id="btn-confirm-cancel">${escapeHTML(cancelLabel)}</button>
+        <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" id="btn-confirm-ok">${escapeHTML(confirmLabel)}</button>
+      </div>
+    `);
+    pendingConfirmResolve = resolve;
+    const finish = (val) => {
+      if (pendingConfirmResolve === resolve) pendingConfirmResolve = null;
+      closeModal();
+      resolve(val);
+    };
+    const okBtn = document.getElementById('btn-confirm-ok');
+    const cancelBtn = document.getElementById('btn-confirm-cancel');
+    if (okBtn) okBtn.onclick = () => finish(true);
+    if (cancelBtn) cancelBtn.onclick = () => finish(false);
+  });
 }
 
 export function showToast(message, type = 'success') {

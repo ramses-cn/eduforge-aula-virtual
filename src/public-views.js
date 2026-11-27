@@ -1,10 +1,16 @@
-// EduForge V5 — Nivel 0: Portal Público Abierto, Detalle de Curso, Validador, Login/Registro & Checkout
+// EduForge Enterprise V8 — Nivel 0: Portal Público Abierto, Detalle de Curso, Validador, Auth & Checkout
 import {
   appState, apiAction, navigateTo, formatMoney, getEffectiveCoursePrice,
   getCourseProgress, getCertValidity, getCourseRatingStats, addToCart, removeFromCart, openModal, closeModal, showToast,
-  escapeHTML, getCurrencyFactor
+  escapeHTML, getCurrencyFactor, sanitizeUrl, copyShareLink
 } from './state.js';
 import { generateCertificatePDF, generateOrderInvoicePDF } from './pdf-generators.js';
+
+function isDemoEnvironment() {
+  return ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    || window.location.search.includes('demo=1')
+    || Boolean(window.__EDUFORGE_CONFIG__?.enableDemoLogin);
+}
 
 export function getEffectiveHomeView(user) {
   if (!user) return 'public-catalog';
@@ -53,12 +59,15 @@ export function renderPublicCatalogView(root) {
 
   root.innerHTML = `
     <div class="hero-banner">
-      <div style="max-width:740px">
-        <div style="font-size:0.76rem;color:#a7f3d0;font-weight:700;margin-bottom:0.4rem">Inicio / Cursos de Especialización</div>
+      <div style="max-width:760px">
         <h2 style="font-size:2rem;font-weight:900;margin-bottom:0.45rem">Catálogo de Cursos & Programas Corporativos</h2>
         <p style="color:rgba(255,255,255,0.84);font-size:0.95rem;margin-bottom:1.1rem">
           Formación especializada en Seguridad SSOMAC, Calidad ISO, Inocuidad y Medio Ambiente con acreditación institucional, convenio CIP y plataforma B2B multi-empresa.
         </p>
+        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:1rem">
+          <button class="btn btn-sm btn-lime" id="btn-hero-b2b"><i class="ti ti-building-community"></i> Planes Empresas B2B</button>
+          <button class="btn btn-sm btn-secondary" id="btn-hero-validator" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.28)"><i class="ti ti-shield-check"></i> Validar Certificado</button>
+        </div>
         <div style="display:flex;gap:0.65rem;flex-wrap:wrap">
           <span class="badge-pill" style="background:rgba(255,255,255,0.14);color:#fff"><i class="ti ti-books"></i> ${courses.length} programas activos</span>
           <span class="badge-pill" style="background:rgba(255,255,255,0.14);color:#fff"><i class="ti ti-category"></i> ${categories.length} áreas técnicas</span>
@@ -72,24 +81,24 @@ export function renderPublicCatalogView(root) {
         <i class="ti ti-search"></i>
         <input type="text" class="form-control" id="cat-search-q" placeholder="Buscar por título, norma ISO, IPERC o descripción..." value="${escapeHTML(f.q)}">
       </div>
-      <select class="form-control" id="cat-f-categoria" style="width:auto">
+      <select class="form-control" id="cat-f-categoria" style="flex:1 1 180px;min-width:165px;width:auto">
         <option value="ALL">Todas las Categorías</option>
         ${categories.map(cat => `<option value="${escapeHTML(cat)}" ${f.categoria === cat ? 'selected' : ''}>${escapeHTML(cat)}</option>`).join('')}
       </select>
-      <select class="form-control" id="cat-f-nivel" style="width:auto">
+      <select class="form-control" id="cat-f-nivel" style="flex:1 1 135px;min-width:120px;width:auto">
         <option value="ALL">Todos los Niveles</option>
         ${['Básico', 'Intermedio', 'Especialización'].map(niv => `<option value="${niv}" ${f.nivel === niv ? 'selected' : ''}>${niv}</option>`).join('')}
       </select>
-      <select class="form-control" id="cat-f-precio" style="width:auto">
+      <select class="form-control" id="cat-f-precio" style="flex:1 1 120px;min-width:110px;width:auto">
         <option value="ALL" ${f.precio === 'ALL' ? 'selected' : ''}>Tipo / Precio</option>
         <option value="FREE" ${f.precio === 'FREE' ? 'selected' : ''}>Gratis</option>
         <option value="PAID" ${f.precio === 'PAID' ? 'selected' : ''}>De Pago</option>
       </select>
-      <select class="form-control" id="cat-f-modalidad" style="width:auto">
+      <select class="form-control" id="cat-f-modalidad" style="flex:1 1 140px;min-width:125px;width:auto">
         <option value="ALL">Cualquier Modalidad</option>
         ${['En Vivo', 'Asíncrono', 'Híbrido'].map(m => `<option value="${m}" ${f.modalidad === m ? 'selected' : ''}>${m}</option>`).join('')}
       </select>
-      <select class="form-control" id="cat-f-sort" style="width:auto">
+      <select class="form-control" id="cat-f-sort" style="flex:1 1 145px;min-width:130px;width:auto">
         <option value="recent" ${f.sort === 'recent' ? 'selected' : ''}>Recientes primero</option>
         <option value="price-asc" ${f.sort === 'price-asc' ? 'selected' : ''}>Menor precio</option>
         <option value="hours-desc" ${f.sort === 'hours-desc' ? 'selected' : ''}>Mayor carga horaria</option>
@@ -115,9 +124,10 @@ export function renderPublicCatalogView(root) {
         const prog = appState.user ? getCourseProgress(appState.user.email, c) : { enrolled: false };
         const profNom = escapeHTML(c.profesor?.nombre || 'Docente');
         const profApe = escapeHTML(c.profesor?.apellido || '');
+        const safeThumb = sanitizeUrl(c.miniatura);
         return `
           <article class="course-card">
-            <div class="course-thumb" style="background-image:url('${escapeHTML(c.miniatura)}');cursor:pointer" data-open-detail="${escapeHTML(c.id)}">
+            <div class="course-thumb" style="${safeThumb ? `background-image:url('${escapeHTML(safeThumb)}');` : ''}cursor:pointer" data-open-detail="${escapeHTML(c.id)}">
               <div style="position:absolute;top:0.75rem;left:0.75rem;display:flex;gap:0.4rem">
                 <span class="badge-pill ${c.modalidad === 'En Vivo' ? 'badge-live' : 'badge-async'}">${c.modalidad === 'En Vivo' ? '● Vivo' : escapeHTML(c.modalidad)}</span>
                 ${c.ownerB2B ? `<span class="badge-pill" style="background:#0f172a;color:#fff">In-House</span>` : ''}
@@ -179,6 +189,8 @@ export function renderPublicCatalogView(root) {
     appState.filters = { q: '', categoria: 'ALL', nivel: 'ALL', modalidad: 'ALL', precio: 'ALL', sort: 'recent' };
     renderPublicCatalogView(root);
   };
+  document.getElementById('btn-hero-b2b')?.addEventListener('click', () => navigateTo('about'));
+  document.getElementById('btn-hero-validator')?.addEventListener('click', () => navigateTo('validator'));
   const btnReset = document.getElementById('btn-cat-reset');
   if (btnReset) btnReset.onclick = resetAllFilters;
   const btnEmptyReset = document.getElementById('btn-cat-empty-reset');
@@ -236,9 +248,13 @@ export function renderCourseDetailView(root) {
   const totalLessons = (course.modulos || []).reduce((s, m) => s + (m.lecciones?.length || 0), 0);
   const totalEvals = (course.modulos || []).filter(m => m.evaluacion).length;
 
+  const safeDetailThumb = sanitizeUrl(course.miniatura);
+  const safeBrochure = sanitizeUrl(course.brochure);
+
   root.innerHTML = `
-    <div style="margin-bottom:1rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:1rem">
       <button class="btn btn-sm btn-secondary" id="btn-back-catalog"><i class="ti ti-arrow-left"></i> Volver al Catálogo</button>
+      <button class="btn btn-sm btn-secondary" id="btn-detail-share"><i class="ti ti-share"></i> Copiar enlace del curso</button>
     </div>
 
     <div class="hero-banner" style="padding:2rem">
@@ -246,7 +262,7 @@ export function renderCourseDetailView(root) {
         Inicio / Cursos / ${escapeHTML(course.categoria)} / <strong>${escapeHTML(course.titulo)}</strong>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1.75rem;align-items:center">
-        <div style="border-radius:14px;overflow:hidden;box-shadow:var(--shadow-lg);aspect-ratio:16/10;background:url('${escapeHTML(course.miniatura)}') center/cover"></div>
+        <div style="border-radius:14px;overflow:hidden;box-shadow:var(--shadow-lg);aspect-ratio:16/10;background:${safeDetailThumb ? `url('${escapeHTML(safeDetailThumb)}') center/cover` : '#064e3b'}"></div>
 
         <div>
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem">
@@ -282,7 +298,7 @@ export function renderCourseDetailView(root) {
                   <button class="btn btn-lg btn-secondary" id="btn-detail-cart" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.25)"><i class="ti ti-shopping-cart"></i> Añadir al Carrito</button>
                 `
             }
-            ${course.brochure && course.brochure !== '#' ? `<a href="${escapeHTML(course.brochure)}" target="_blank" class="btn btn-lg btn-secondary" style="background:transparent;color:#fff;border-color:rgba(255,255,255,0.25)"><i class="ti ti-file-type-pdf"></i> Brochure PDF</a>` : ''}
+            ${safeBrochure ? `<a href="${escapeHTML(safeBrochure)}" target="_blank" rel="noopener noreferrer" class="btn btn-lg btn-secondary" style="background:transparent;color:#fff;border-color:rgba(255,255,255,0.25)"><i class="ti ti-file-type-pdf"></i> Brochure PDF</a>` : ''}
           </div>
         </div>
       </div>
@@ -393,6 +409,7 @@ export function renderCourseDetailView(root) {
   `;
 
   document.getElementById('btn-back-catalog').onclick = () => navigateTo('public-catalog');
+  document.getElementById('btn-detail-share')?.addEventListener('click', () => copyShareLink(`?course=${encodeURIComponent(course.id)}`, 'Enlace del curso'));
   const btnEnter = document.getElementById('btn-detail-enter');
   if (btnEnter) {
     btnEnter.onclick = () => navigateTo('classroom', {
@@ -453,7 +470,7 @@ export function renderAboutAndB2BView(root) {
           </p>
           <div style="display:flex;gap:0.75rem;flex-wrap:wrap">
             <button class="btn btn-lg btn-lime" id="btn-about-courses">Explorar Cursos →</button>
-            <button class="btn btn-lg btn-secondary" id="btn-about-demo" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.25)">Probar Cuentas Empresa / Master</button>
+            <button class="btn btn-lg btn-secondary" id="btn-about-demo" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.25)">Acceder al Portal</button>
           </div>
         </div>
       </div>
@@ -497,10 +514,11 @@ export function renderAboutAndB2BView(root) {
 }
 
 export function renderCertificateValidatorView(root) {
-  const sampleCodes = Object.keys(appState.db?.certificates || {}).slice(0, 3);
+  const showDemoSamples = isDemoEnvironment();
+  const sampleCodes = showDemoSamples ? Object.keys(appState.db?.certificates || {}).slice(0, 3) : [];
   const prefill = appState.certQuery || '';
   root.innerHTML = `
-    <div class="hero-banner" style="max-width:780px;margin:1rem auto 1.5rem;text-align:center;padding:2.6rem 2rem">
+    <div class="hero-banner" style="max-width:780px;margin:1rem auto 1.5rem;text-align:center;padding:2.3rem 1.5rem">
       <div style="width:54px;height:54px;border-radius:14px;background:rgba(163,230,53,0.2);color:#a3e635;display:inline-flex;align-items:center;justify-content:center;font-size:1.7rem;margin-bottom:0.85rem">
         <i class="ti ti-shield-check"></i>
       </div>
@@ -509,18 +527,18 @@ export function renderCertificateValidatorView(root) {
         Ingresa el código único ubicado en el certificado para comprobar en tiempo real su vigencia oficial, horas académicas, DNI del titular y huella SHA-256.
       </p>
 
-      <div style="display:flex;gap:0.55rem;max-width:540px;margin:0 auto">
-        <input type="text" class="form-control" id="val-code-input" placeholder="Ej: JL-01SSO-20260827-72458910-01-CIP" value="${escapeHTML(prefill)}" style="font-family:monospace">
+      <div style="display:flex;gap:0.55rem;max-width:540px;margin:0 auto;flex-wrap:wrap">
+        <input type="text" class="form-control" id="val-code-input" placeholder="Ej: JL-01SSO-20260827-72458910-01-CIP" value="${escapeHTML(prefill)}" style="font-family:monospace;flex:1 1 240px">
         <button class="btn btn-lime" id="btn-val-search"><i class="ti ti-search"></i> Verificar</button>
       </div>
 
       ${sampleCodes.length > 0 ? `
-        <div style="margin-top:1rem;font-size:0.75rem;color:rgba(255,255,255,0.75)">
-          Códigos reales de prueba (clic para validar):
-          <div style="display:flex;gap:0.45rem;justify-content:center;flex-wrap:wrap;margin-top:0.4rem">
+        <details style="margin-top:1rem;font-size:0.75rem;color:rgba(255,255,255,0.8)">
+          <summary style="cursor:pointer;font-weight:700">Códigos de prueba (Entorno QA / Local)</summary>
+          <div style="display:flex;gap:0.45rem;justify-content:center;flex-wrap:wrap;margin-top:0.5rem">
             ${sampleCodes.map(code => `<button class="btn btn-sm" data-sample-code="${escapeHTML(code)}" style="background:rgba(255,255,255,0.12);color:#fff;font-family:monospace;font-size:0.7rem">${escapeHTML(code)}</button>`).join('')}
           </div>
-        </div>
+        </details>
       ` : ''}
     </div>
 
@@ -557,7 +575,10 @@ export function renderCertificateValidatorView(root) {
             </span>
             <h3 style="font-size:1.2rem;font-weight:900;margin-top:0.45rem">${escapeHTML(cert.estudiante)}</h3>
           </div>
-          ${!isRevoked ? `<button class="btn btn-primary btn-sm" id="btn-val-dl"><i class="ti ti-download"></i> Descargar Original PDF</button>` : ''}
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+            <button class="btn btn-secondary btn-sm" id="btn-val-share"><i class="ti ti-link"></i> Copiar enlace</button>
+            ${!isRevoked ? `<button class="btn btn-primary btn-sm" id="btn-val-dl"><i class="ti ti-download"></i> Descargar PDF</button>` : ''}
+          </div>
         </div>
 
         <div class="form-grid-3" style="background:var(--bg-subtle);padding:1rem;border-radius:10px;margin-bottom:0.9rem">
@@ -576,6 +597,7 @@ export function renderCertificateValidatorView(root) {
     `;
     const btnDl = document.getElementById('btn-val-dl');
     if (btnDl) btnDl.onclick = () => generateCertificatePDF(cert);
+    document.getElementById('btn-val-share')?.addEventListener('click', () => copyShareLink(`?verify=${encodeURIComponent(cert.code)}`, 'Enlace de verificación'));
   };
 
   document.getElementById('btn-val-search').onclick = () => runSearch();
@@ -587,6 +609,7 @@ export function renderCertificateValidatorView(root) {
 }
 
 export function openAuthModal(initialMode = 'login', notice = '') {
+  const showDemoDrawer = isDemoEnvironment();
   const users = appState.db?.users || [];
   const volcanComp = appState.db?.b2b?.volcan;
   const aesaComp = appState.db?.b2b?.aesa;
@@ -604,51 +627,54 @@ export function openAuthModal(initialMode = 'login', notice = '') {
           </div>
         </div>
         <h3 style="font-size:1.3rem;font-weight:900">${mode === 'login' ? 'Iniciar Sesión' : 'Crear Cuenta de Cliente / Estudiante'}</h3>
-        <p style="font-size:0.82rem;color:var(--text-muted)">${escapeHTML(notice || 'Ingresa tus credenciales o selecciona un perfil demostrativo en 1 clic')}</p>
+        <p style="font-size:0.82rem;color:var(--text-muted)">${escapeHTML(notice || (mode === 'login' ? 'Ingresa tus credenciales institucionales o personales' : 'Regístrate en segundos para matricularte y emitir certificados'))}</p>
       </div>
 
       ${mode === 'login' ? `
         <div class="form-group">
           <label>Correo electrónico</label>
-          <input type="email" class="form-control" id="auth-email" placeholder="correo@ejemplo.com" value="cesar.nieto.ore@gmail.com">
+          <input type="email" class="form-control" id="auth-email" autocomplete="off" placeholder="nombre@empresa.com" value="">
         </div>
         <div class="form-group">
           <label>Contraseña</label>
           <div style="position:relative">
-            <input type="password" class="form-control" id="auth-pass" placeholder="••••••••" value="master2026">
-            <button type="button" id="btn-toggle-eye" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--text-muted);cursor:pointer"><i class="ti ti-eye" id="auth-eye-icon"></i></button>
+            <input type="password" class="form-control" id="auth-pass" autocomplete="new-password" placeholder="••••••••" value="">
+            <button type="button" id="btn-toggle-eye" aria-label="Mostrar contraseña" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--text-muted);cursor:pointer"><i class="ti ti-eye" id="auth-eye-icon"></i></button>
           </div>
         </div>
         <button class="btn btn-primary" id="btn-do-login" style="width:100%;padding:0.75rem"><i class="ti ti-login"></i> Iniciar Sesión</button>
 
-        <div style="margin:1rem 0;text-align:center;font-size:0.75rem;color:var(--text-muted);font-weight:700">— ACCESO RÁPIDO POR NIVEL DE CUENTA —</div>
-
-        <div style="display:flex;flex-direction:column;gap:0.45rem;background:var(--bg-subtle);padding:0.85rem;border-radius:12px;border:1px solid var(--border)">
-          <button class="btn btn-sm btn-secondary" data-quick-login="cesar.nieto.ore@gmail.com" style="justify-content:space-between">
-            <span><i class="ti ti-crown" style="color:#d97706"></i> <strong>1. Admin Master:</strong> cesar.nieto.ore@gmail.com</span>
-            <span class="badge-pill badge-warn">Master</span>
-          </button>
-          <button class="btn btn-sm btn-secondary" data-quick-login="empresa@volcan.pe" style="justify-content:space-between">
-            <span><i class="ti ti-building-skyscraper" style="color:var(--primary)"></i> <strong>2. Empresa Volcan:</strong> empresa@volcan.pe</span>
-            <span class="badge-pill badge-ok">${volcanUsed}/${volcanComp?.maxClients || 50} Cupos</span>
-          </button>
-          <button class="btn btn-sm btn-secondary" data-quick-login="empresa@aesa.pe" style="justify-content:space-between">
-            <span><i class="ti ti-building" style="color:#0284c7"></i> <strong>2. Empresa AESA:</strong> empresa@aesa.pe</span>
-            <span class="badge-pill ${aesaUsed >= (aesaComp?.maxClients || 2) ? 'badge-err' : 'badge-ok'}">${aesaUsed}/${aesaComp?.maxClients || 2} ${aesaUsed >= (aesaComp?.maxClients || 2) ? 'Tope' : 'Cupos'}</span>
-          </button>
-          <button class="btn btn-sm btn-secondary" data-quick-login="instructor@volcan.pe" style="justify-content:space-between">
-            <span><i class="ti ti-chalkboard" style="color:#6366f1"></i> <strong>Colaborador Docente:</strong> instructor@volcan.pe</span>
-            <span class="badge-pill badge-info">Docente</span>
-          </button>
-          <button class="btn btn-sm btn-secondary" data-quick-login="estudiante@demo.pe" style="justify-content:space-between">
-            <span><i class="ti ti-school" style="color:var(--primary)"></i> <strong>3. Cliente / Estudiante:</strong> estudiante@demo.pe</span>
-            <span class="badge-pill badge-ok">B2C</span>
-          </button>
-          <button class="btn btn-sm btn-secondary" data-quick-login="cliente@volcan.pe" style="justify-content:space-between">
-            <span><i class="ti ti-helmet" style="color:var(--primary)"></i> <strong>3. Trabajador Volcan:</strong> cliente@volcan.pe</span>
-            <span class="badge-pill badge-ok">B2B</span>
-          </button>
-        </div>
+        ${showDemoDrawer ? `
+          <details class="demo-access-drawer">
+            <summary><span><i class="ti ti-sparkles"></i> Accesos rápidos de demostración (Local / QA)</span></summary>
+            <div style="display:flex;flex-direction:column;gap:0.45rem;margin-top:0.65rem">
+              <button class="btn btn-sm btn-secondary" data-quick-login="cesar.nieto.ore@gmail.com" style="justify-content:space-between">
+                <span><i class="ti ti-crown" style="color:#d97706"></i> <strong>1. Admin Master:</strong> cesar.nieto.ore@gmail.com</span>
+                <span class="badge-pill badge-warn">Master</span>
+              </button>
+              <button class="btn btn-sm btn-secondary" data-quick-login="empresa@volcan.pe" style="justify-content:space-between">
+                <span><i class="ti ti-building-skyscraper" style="color:var(--primary)"></i> <strong>2. Empresa Volcan:</strong> empresa@volcan.pe</span>
+                <span class="badge-pill badge-ok">${volcanUsed}/${volcanComp?.maxClients || 50} Cupos</span>
+              </button>
+              <button class="btn btn-sm btn-secondary" data-quick-login="empresa@aesa.pe" style="justify-content:space-between">
+                <span><i class="ti ti-building" style="color:#0284c7"></i> <strong>2. Empresa AESA:</strong> empresa@aesa.pe</span>
+                <span class="badge-pill ${aesaUsed >= (aesaComp?.maxClients || 2) ? 'badge-err' : 'badge-ok'}">${aesaUsed}/${aesaComp?.maxClients || 2} ${aesaUsed >= (aesaComp?.maxClients || 2) ? 'Tope' : 'Cupos'}</span>
+              </button>
+              <button class="btn btn-sm btn-secondary" data-quick-login="instructor@volcan.pe" style="justify-content:space-between">
+                <span><i class="ti ti-chalkboard" style="color:#6366f1"></i> <strong>Colaborador Docente:</strong> instructor@volcan.pe</span>
+                <span class="badge-pill badge-info">Docente</span>
+              </button>
+              <button class="btn btn-sm btn-secondary" data-quick-login="estudiante@demo.pe" style="justify-content:space-between">
+                <span><i class="ti ti-school" style="color:var(--primary)"></i> <strong>3. Cliente / Estudiante:</strong> estudiante@demo.pe</span>
+                <span class="badge-pill badge-ok">B2C</span>
+              </button>
+              <button class="btn btn-sm btn-secondary" data-quick-login="cliente@volcan.pe" style="justify-content:space-between">
+                <span><i class="ti ti-helmet" style="color:var(--primary)"></i> <strong>3. Trabajador Volcan:</strong> cliente@volcan.pe</span>
+                <span class="badge-pill badge-ok">B2B</span>
+              </button>
+            </div>
+          </details>
+        ` : ''}
 
         <div style="text-align:center;margin-top:1rem;font-size:0.82rem">
           ¿No tienes cuenta? <a href="#" id="link-go-register" style="color:var(--primary);font-weight:800">Regístrate aquí</a>
@@ -663,7 +689,13 @@ export function openAuthModal(initialMode = 'login', notice = '') {
           <div class="form-group"><label>Celular WhatsApp</label><input type="text" class="form-control" id="reg-cel" value="+51 "></div>
         </div>
         <div class="form-group"><label>Correo Electrónico *</label><input type="email" class="form-control" id="reg-email" placeholder="tucorreo@dominio.com"></div>
-        <div class="form-group"><label>Contraseña *</label><input type="password" class="form-control" id="reg-pass" placeholder="Mínimo 4 caracteres"></div>
+        <div class="form-group">
+          <label>Contraseña *</label>
+          <div style="position:relative">
+            <input type="password" class="form-control" id="reg-pass" placeholder="Mínimo 4 caracteres">
+            <button type="button" id="btn-toggle-reg-eye" aria-label="Mostrar contraseña" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--text-muted);cursor:pointer"><i class="ti ti-eye" id="reg-eye-icon"></i></button>
+          </div>
+        </div>
         <button class="btn btn-primary" id="btn-do-register" style="width:100%;padding:0.75rem"><i class="ti ti-user-plus"></i> Crear Cuenta e Ingresar</button>
         <div style="text-align:center;margin-top:0.9rem;font-size:0.82rem">
           ¿Ya tienes cuenta? <a href="#" id="link-go-login" style="color:var(--primary);font-weight:800">Iniciar Sesión</a>
@@ -673,13 +705,18 @@ export function openAuthModal(initialMode = 'login', notice = '') {
 
     if (mode === 'login') {
       const passInput = document.getElementById('auth-pass');
+      const emailInput = document.getElementById('auth-email');
+      if (emailInput) emailInput.value = '';
+      if (passInput) passInput.value = '';
       const eyeIcon = document.getElementById('auth-eye-icon');
+      const loginBtn = document.getElementById('btn-do-login');
       document.getElementById('btn-toggle-eye').onclick = () => {
         const show = passInput.type === 'password';
         passInput.type = show ? 'text' : 'password';
         eyeIcon.className = show ? 'ti ti-eye-off' : 'ti ti-eye';
       };
       const execLogin = async (emailVal, isQuick = false) => {
+        loginBtn.disabled = true;
         try {
           const res = await apiAction('auth.login', {
             email: emailVal,
@@ -689,16 +726,27 @@ export function openAuthModal(initialMode = 'login', notice = '') {
           closeModal();
           showToast(`Bienvenido(a), ${res.user.nombre}`);
           routeAfterLogin(res.user);
-        } catch (_) {}
+        } catch (_) {
+          loginBtn.disabled = false;
+        }
       };
-      document.getElementById('btn-do-login').onclick = () => execLogin(document.getElementById('auth-email').value, false);
+      loginBtn.onclick = () => execLogin(document.getElementById('auth-email').value, false);
       passInput.addEventListener('keypress', e => { if (e.key === 'Enter') execLogin(document.getElementById('auth-email').value, false); });
       document.querySelectorAll('[data-quick-login]').forEach(b => {
         b.onclick = () => execLogin(b.getAttribute('data-quick-login'), true);
       });
       document.getElementById('link-go-register').onclick = (e) => { e.preventDefault(); renderModalContent('register'); };
     } else {
-      document.getElementById('btn-do-register').onclick = async () => {
+      const regPass = document.getElementById('reg-pass');
+      const regEye = document.getElementById('reg-eye-icon');
+      document.getElementById('btn-toggle-reg-eye').onclick = () => {
+        const show = regPass.type === 'password';
+        regPass.type = show ? 'text' : 'password';
+        regEye.className = show ? 'ti ti-eye-off' : 'ti ti-eye';
+      };
+      const submitReg = async () => {
+        const regBtn = document.getElementById('btn-do-register');
+        regBtn.disabled = true;
         try {
           const res = await apiAction('auth.register', {
             nombre: document.getElementById('reg-nombre').value,
@@ -706,13 +754,17 @@ export function openAuthModal(initialMode = 'login', notice = '') {
             dni: document.getElementById('reg-dni').value,
             celular: document.getElementById('reg-cel').value,
             email: document.getElementById('reg-email').value,
-            password: document.getElementById('reg-pass').value
+            password: regPass.value
           });
           closeModal();
           showToast('Cuenta creada exitosamente.');
           routeAfterLogin(res.user);
-        } catch (_) {}
+        } catch (_) {
+          regBtn.disabled = false;
+        }
       };
+      document.getElementById('btn-do-register').onclick = submitReg;
+      regPass.addEventListener('keypress', e => { if (e.key === 'Enter') submitReg(); });
       document.getElementById('link-go-login').onclick = (e) => { e.preventDefault(); renderModalContent('login'); };
     }
   };
@@ -787,7 +839,7 @@ export function openCheckoutModal(courseIds = null) {
 
       ${baseSumPEN > 0 ? `
         <div style="display:flex;gap:0.5rem;margin-bottom:1rem">
-          <input type="text" class="form-control" id="chk-coupon" placeholder="Código de cupón (Ej: IPG50, CYBER25, IPGFREE)" value="${escapeHTML(appliedCoupon ? appliedCoupon.code : '')}" style="text-transform:uppercase">
+          <input type="text" class="form-control" id="chk-coupon" placeholder="Ingresa tu código promocional" value="${escapeHTML(appliedCoupon ? appliedCoupon.code : '')}" style="text-transform:uppercase">
           <button class="btn btn-secondary" id="btn-chk-coupon">Aplicar</button>
         </div>
       ` : ''}

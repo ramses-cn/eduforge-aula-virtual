@@ -1,10 +1,17 @@
-﻿# EduForge Enterprise V6 — Local Persistence & Static Web Server (PowerShell)
+﻿# EduForge Enterprise V8 — Local Persistence & Hardened Static Web Server (PowerShell)
 
 $port = 3000
 Set-Location $PSScriptRoot
 $dbFile = Join-Path $PSScriptRoot "database.json"
 $rootFull = [System.IO.Path]::GetFullPath($PSScriptRoot)
+$rootPrefix = $rootFull.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$allowedOrigins = @(
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8080",
+    "http://localhost:5173"
+)
 
 function Get-DBRaw {
     if (Test-Path $dbFile) {
@@ -32,7 +39,7 @@ $listener.Prefixes.Add("http://localhost:$port/")
 try {
     $listener.Start()
     Write-Host "=============================================" -ForegroundColor Green
-    Write-Host "EduForge Enterprise V6 Server -> http://localhost:$port" -ForegroundColor Cyan
+    Write-Host "EduForge Enterprise V8 Server -> http://localhost:$port" -ForegroundColor Cyan
     Write-Host "Database: $dbFile"
     Write-Host "=============================================" -ForegroundColor Green
 } catch {
@@ -47,10 +54,17 @@ while ($listener.IsListening) {
         $request = $context.Request
         $response = $context.Response
 
-        $response.Headers.Add("Access-Control-Allow-Origin", "*")
+        $origin = $request.Headers["Origin"]
+        if ($origin -and ($allowedOrigins -contains $origin)) {
+            $response.Headers.Add("Access-Control-Allow-Origin", $origin)
+        } else {
+            $response.Headers.Add("Access-Control-Allow-Origin", "http://localhost:$port")
+        }
         $response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         $response.Headers.Add("Access-Control-Allow-Headers", "Content-Type")
-        $response.Headers.Add("Cache-Control", "no-store, no-cache, must-revalidate")
+        $response.Headers.Add("X-Content-Type-Options", "nosniff")
+        $response.Headers.Add("X-Frame-Options", "SAMEORIGIN")
+        $response.Headers.Add("Referrer-Policy", "strict-origin-when-cross-origin")
 
         if ($request.HttpMethod -eq "OPTIONS") {
             $response.StatusCode = 200
@@ -59,9 +73,12 @@ while ($listener.IsListening) {
         }
 
         $path = $request.Url.LocalPath
+        if ($path.StartsWith("/api/") -or $path -eq "/" -or $path -eq "/index.html") {
+            $response.Headers.Add("Cache-Control", "no-store, no-cache, must-revalidate")
+        }
 
         if ($path -eq "/api/health") {
-            Send-JSONObj $response @{ ok = $true; version = "6.0.0"; mode = "local-disk" }
+            Send-JSONObj $response @{ ok = $true; version = "8.0.0"; mode = "local-disk" }
             $response.Close()
             continue
         }
@@ -74,11 +91,29 @@ while ($listener.IsListening) {
         }
 
         if ($path -eq "/api/db" -and $request.HttpMethod -eq "POST") {
+            if ($request.ContentLength64 -gt 10485760) {
+                Send-JSONObj $response @{ error = "Payload excede el máximo de 10 MB" } 413
+                $response.Close()
+                continue
+            }
             $reader = New-Object System.IO.StreamReader($request.InputStream, [System.Text.Encoding]::UTF8)
             $body = $reader.ReadToEnd()
             $reader.Close()
-            $null = ConvertFrom-Json $body
-            [System.IO.File]::WriteAllText($dbFile, $body, $utf8NoBom)
+            if ([System.Text.Encoding]::UTF8.GetByteCount($body) -gt 10485760) {
+                Send-JSONObj $response @{ error = "Payload excede el máximo de 10 MB" } 413
+                $response.Close()
+                continue
+            }
+            $parsed = ConvertFrom-Json $body
+            if (-not $parsed.users -or -not $parsed.courses) {
+                Send-JSONObj $response @{ error = "Estructura de base de datos inválida" } 400
+                $response.Close()
+                continue
+            }
+            $tmpFile = "$dbFile.tmp"
+            [System.IO.File]::WriteAllText($tmpFile, $body, $utf8NoBom)
+            [System.IO.File]::Copy($tmpFile, $dbFile, $true)
+            Remove-Item $tmpFile -Force -ErrorAction SilentlyContinue
             Send-JSONObj $response @{ success = $true }
             $response.Close()
             continue
@@ -110,15 +145,17 @@ while ($listener.IsListening) {
             continue
         }
 
-        # Serve static files safely with canonical path check
+        # Serve static files safely with canonical path prefix & sensitive file checks
         if ($path -eq "/" -or $path -eq "") {
             $path = "/index.html"
         }
 
         $decodedPath = [System.Uri]::UnescapeDataString($path).TrimStart('/')
         $candidatePath = [System.IO.Path]::GetFullPath((Join-Path $rootFull $decodedPath))
+        $lowerRel = $decodedPath.Replace('\', '/').ToLower()
+        $isSensitive = $lowerRel.StartsWith(".") -or $lowerRel.Contains("/.") -or $lowerRel.EndsWith(".ps1") -or $lowerRel.StartsWith("supabase/")
 
-        if (-not $candidatePath.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+        if (-not $candidatePath.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or $isSensitive) {
             $response.StatusCode = 403
             $errBytes = [System.Text.Encoding]::UTF8.GetBytes("403 Forbidden")
             $response.ContentType = "text/plain; charset=utf-8"
@@ -128,15 +165,24 @@ while ($listener.IsListening) {
             $bytes = [System.IO.File]::ReadAllBytes($candidatePath)
             $ext = [System.IO.Path]::GetExtension($candidatePath).ToLower()
             $contentType = switch ($ext) {
-                ".html" { "text/html; charset=utf-8" }
-                ".css"  { "text/css; charset=utf-8" }
-                ".js"   { "application/javascript; charset=utf-8" }
-                ".json" { "application/json; charset=utf-8" }
-                ".png"  { "image/png" }
-                ".jpg"  { "image/jpeg" }
-                ".jpeg" { "image/jpeg" }
-                ".svg"  { "image/svg+xml" }
-                default { "application/octet-stream" }
+                ".html"        { "text/html; charset=utf-8" }
+                ".css"         { "text/css; charset=utf-8" }
+                ".js"          { "application/javascript; charset=utf-8" }
+                ".mjs"         { "application/javascript; charset=utf-8" }
+                ".json"        { "application/json; charset=utf-8" }
+                ".webmanifest" { "application/manifest+json; charset=utf-8" }
+                ".png"         { "image/png" }
+                ".jpg"         { "image/jpeg" }
+                ".jpeg"        { "image/jpeg" }
+                ".webp"        { "image/webp" }
+                ".svg"         { "image/svg+xml" }
+                ".ico"         { "image/x-icon" }
+                ".woff2"       { "font/woff2" }
+                ".pdf"         { "application/pdf" }
+                default        { "application/octet-stream" }
+            }
+            if ($ext -in @(".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".woff2")) {
+                $response.Headers.Add("Cache-Control", "public, max-age=3600")
             }
             $response.ContentType = $contentType
             $response.ContentLength64 = $bytes.Length
@@ -145,6 +191,7 @@ while ($listener.IsListening) {
             $indexFile = Join-Path $rootFull "index.html"
             if (-not $decodedPath.Contains(".") -and (Test-Path $indexFile)) {
                 $bytes = [System.IO.File]::ReadAllBytes($indexFile)
+                $response.Headers.Add("Cache-Control", "no-store, no-cache, must-revalidate")
                 $response.ContentType = "text/html; charset=utf-8"
                 $response.ContentLength64 = $bytes.Length
                 $response.OutputStream.Write($bytes, 0, $bytes.Length)

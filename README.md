@@ -1,14 +1,19 @@
-# EduForge Enterprise V7 — Plataforma SaaS Multi-Empresa, Studio Académico, SUNAFIL/ISO & Aula Virtual Pro
+# EduForge Enterprise V8 — Plataforma SaaS Multi-Empresa, Studio Académico, SUNAFIL/ISO & Supabase Cloud Ready
 
-Ecosistema educativo e industrial de 4 niveles diseñado en tema claro institucional por defecto (con modo oscuro opcional), listo para operación local (`server.ps1`), despliegue estático Vite y edición visual en **Lovable** vía GitHub.
+Ecosistema educativo e industrial de 4 niveles diseñado en tema claro institucional por defecto (con modo oscuro opcional), listo para lanzamiento en producción en **Vercel / Netlify / Lovable Cloud (Supabase)** o en operación local (`server.ps1`), con PWA (`manifest.webmanifest`), metadatos SEO/OpenGraph y gobierno estricto de seguridad.
 
-## Novedades Clave EduForge Enterprise V7 (Bloque 1)
-- **QR Escaneable ISO + Deep-Link Público (`?verify=CODE`)**: los certificados PDF generan un código QR estándar (`qrcode-generator`) que enlaza directo al validador público (`index.html?verify=CODIGO`), validando autenticidad y vigencia automáticamente al abrir la URL.
-- **Carga Masiva de Personal B2B por CSV**: plantilla descargable e importador CSV en vivo (`company.bulkAddClients`) en el portal de empresa, respetando estrictamente el tope `maxClients` asignado por el Master.
-- **Vigencia Anual y Alertas de Recertificación (SUNAFIL / ISO)**: campo `fechaVencimiento` en certificados emitidos y semáforo automático (`Vigente`, `Por vencer (Xd)`, `Vencido`, `Revocado`) en Empresa, Master, Validador QR y Mis Certificados.
-- **Entregas Prácticas y Revisión Docente**: pestaña **Entregas** en el Aula Virtual Pro (`student.submitAssignment`) y modal **Revisión de Entregas Prácticas** (`course.gradeSubmission`) con calificación 0–20 y retroalimentación en el Studio Académico.
-- **Analítica de Cohorte, Preguntas Críticas y Actas CSV**: botón **Exportar Excel / CSV** en Cumplimiento B2B y modal **Analítica & Acta CSV** con tasa de aprobación, promedio real, NPS, preguntas con mayor error y descarga CSV (`exportRowsToCSV`).
-- **Encuestas NPS Verificadas (1–5★)**: valoración de egresados desde la pestaña **Certificación** (`student.submitReview`) visible en Catálogo y Ficha del Curso (`Opiniones Verificadas de Egresados`).
+## Novedades EduForge Enterprise V8 (Listo para Lanzamiento)
+- **Higiene y UX de Producción**: formulario de inicio de sesión limpio (accesos rápidos ocultos solo en entorno QA/local bajo `<details>` o `?demo=1`), enlaces compartibles `?verify=CODE` y `?course=ID`, formato monetario `S/`, confirmación visual estilizada `confirmModal()` en todas las acciones destructivas, `favicon.svg` + `manifest.webmanifest`, y filtros en tiempo real en todas las tablas Master y B2B.
+- **Aula Virtual Pro Optimizada**: las pestañas (`Materiales`, `Entregas`, `Evaluaciones`, `Tutor IA`, `Certificación`, `Comentarios`, `Mis Apuntes`) actualizan solo el panel inferior sin recargar el reproductor de video, botón **Completar y Siguiente**, compuerta previa **"Iniciar Evaluación"** con auto-envío por tiempo límite, y subida limpia de archivos con chips.
+- **Seguridad y Servidor Endurecido (`server.ps1` + `api-fallback.js`)**: sanitización estricta de URLs e iframes (`sanitizeUrl`), prevención de escalada de roles en `company.addStaff`, bloqueo de automatrícula sin inscripción en aula, recálculo de totales del checkout en backend, sanitización de `/api/bootstrap`, protección ante `QuotaExceededError` y bloqueo de rutas sensibles en `server.ps1`.
+- **Andamiaje Cloud Bloque 2 (`Supabase / Lovable Cloud`)**: esquema SQL completo con RLS multi-tenant y buckets Storage en `supabase/migrations/001_eduforge_v8.sql`, adaptador dual no invasivo `src/supabase-client.js`, plantilla `.env.example`, `vercel.json` y `netlify.toml`.
+
+## Conexión Rápida a Supabase / Lovable Cloud (2 minutos)
+1. Ejecuta [supabase/migrations/001_eduforge_v8.sql](supabase/migrations/001_eduforge_v8.sql) en el **SQL Editor** de tu proyecto Supabase (o deja que Lovable Cloud aplique la migración).
+2. Copia `.env.example` a `.env` (o configura Variables de Entorno en Vercel/Netlify/Lovable):
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+3. Si dichas variables están vacías, EduForge continúa funcionando 100% sin fricción en modo disco local (`server.ps1`) o nube estática (`localStorage`).
 
 ## Niveles de Cuenta Preconfigurados
 

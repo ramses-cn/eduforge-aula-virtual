@@ -1,0 +1,17 @@
+{
+  "name": "EduForge Enterprise — Plataforma de Formación Corporativa",
+  "short_name": "EduForge",
+  "description": "Plataforma SaaS multi-empresa, Studio Académico y Aula Virtual Pro con certificación verificable QR.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f7f5",
+  "theme_color": "#064e3b",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

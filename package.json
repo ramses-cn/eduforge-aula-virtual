@@ -1,14 +1,17 @@
 {
   "name": "eduforge-aula-virtual-premium",
   "private": true,
-  "version": "7.0.0",
-  "description": "EduForge Enterprise V7 - Plataforma SaaS Multi-Empresa, Studio Académico, SUNAFIL/ISO & Aula Virtual Pro",
+  "version": "8.0.0",
+  "description": "EduForge Enterprise V8 - Plataforma SaaS Multi-Empresa, Studio Académico, SUNAFIL/ISO & Supabase Dual-Mode",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1"
   },
   "devDependencies": {
     "vite": "^5.4.1"

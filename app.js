@@ -1,8 +1,9 @@
-// EduForge Enterprise V6 — Main Application Router & Shell Controller
+// EduForge Enterprise V8 — Main Application Router & Shell Controller
 import './api-fallback.js';
+import { initSupabaseAdapter } from './src/supabase-client.js';
 import {
-  appState, onStateChange, refreshBootstrap, apiAction, navigateTo,
-  toggleTheme, openModal, closeModal, showToast, escapeHTML, removeFromCart
+  appState, onStateChange, refreshBootstrap, apiAction, navigateTo, registerViewLeaveHook,
+  parseHashToRoute, syncHashFromState, toggleTheme, openModal, closeModal, showToast, escapeHTML, removeFromCart
 } from './src/state.js';
 import {
   renderPublicCatalogView, renderCourseDetailView, renderAboutAndB2BView,
@@ -10,16 +11,36 @@ import {
 } from './src/public-views.js';
 import {
   renderStudentDashboardView, renderMyCoursesView, renderClassroomProView,
-  renderMyOrdersView, renderMyCertificatesView, renderMyProfileView
+  renderMyOrdersView, renderMyCertificatesView, renderMyProfileView, cleanupClassroomTimers
 } from './src/student-views.js';
 import { renderCompanyPortalView } from './src/company-views.js';
 import { renderMasterConsoleView } from './src/master-views.js';
 
 let profilePopoverOpen = false;
 
+function closeMobileSidebar() {
+  document.getElementById('app-sidebar')?.classList.remove('mobile-open');
+  document.getElementById('mobile-backdrop')?.classList.remove('open');
+  document.body.classList.remove('sidebar-scroll-lock');
+}
+
+function toggleMobileSidebar() {
+  const sb = document.getElementById('app-sidebar');
+  const mb = document.getElementById('mobile-backdrop');
+  if (!sb) return;
+  const next = !sb.classList.contains('mobile-open');
+  sb.classList.toggle('mobile-open', next);
+  mb?.classList.toggle('open', next);
+  document.body.classList.toggle('sidebar-scroll-lock', next);
+}
+
 async function boot() {
   onStateChange(renderShell, renderChrome);
+  registerViewLeaveHook((prevView, nextView) => {
+    if (prevView === 'classroom' && nextView !== 'classroom') cleanupClassroomTimers();
+  });
   try {
+    await initSupabaseAdapter();
     await refreshBootstrap();
   } catch (err) {
     console.error('Boot error:', err);
@@ -33,10 +54,19 @@ async function boot() {
     return;
   }
 
-  const verifyParam = new URLSearchParams(window.location.search).get('verify');
+  const params = new URLSearchParams(window.location.search);
+  const verifyParam = params.get('verify');
+  const courseParam = params.get('course');
+  const hashRoute = parseHashToRoute();
+
   if (verifyParam && verifyParam.trim()) {
     appState.certQuery = verifyParam.trim().toUpperCase();
     appState.view = 'validator';
+  } else if (courseParam && courseParam.trim() && (appState.db?.courses || []).some(c => c.id === courseParam.trim())) {
+    appState.selectedCourseId = courseParam.trim();
+    appState.view = 'course-detail';
+  } else if (hashRoute && hashRoute.view) {
+    Object.assign(appState, hashRoute);
   } else {
     appState.view = appState.user ? getEffectiveHomeView(appState.user) : 'public-catalog';
   }
@@ -47,8 +77,10 @@ async function boot() {
   });
   document.getElementById('btn-mobile-menu').onclick = (e) => {
     e.stopPropagation();
-    document.getElementById('app-sidebar').classList.toggle('mobile-open');
+    toggleMobileSidebar();
   };
+  document.getElementById('btn-close-sidebar')?.addEventListener('click', closeMobileSidebar);
+  document.getElementById('mobile-backdrop')?.addEventListener('click', closeMobileSidebar);
   document.getElementById('brand-home-trigger').onclick = () => {
     if (!appState.user) navigateTo('public-catalog');
     else navigateTo(getEffectiveHomeView(appState.user));
@@ -61,6 +93,7 @@ async function boot() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       closeModal();
+      closeMobileSidebar();
       if (profilePopoverOpen) {
         profilePopoverOpen = false;
         const pop = document.getElementById('user-popover');
@@ -76,10 +109,26 @@ async function boot() {
     }
     const sb = document.getElementById('app-sidebar');
     if (sb && sb.classList.contains('mobile-open') && !e.target.closest('#app-sidebar') && !e.target.closest('#btn-mobile-menu')) {
-      sb.classList.remove('mobile-open');
+      closeMobileSidebar();
+    }
+  });
+  window.addEventListener('hashchange', () => {
+    const r = parseHashToRoute();
+    if (r && r.view && r.view !== appState.view) {
+      Object.assign(appState, r);
+      renderShell();
+    }
+  });
+  window.addEventListener('storage', async (e) => {
+    if (e.key === 'eduforge_v5_email' || e.key === 'eduforge_v8_cloud_db') {
+      try {
+        await refreshBootstrap();
+        renderShell();
+      } catch {}
     }
   });
 
+  syncHashFromState();
   renderShell();
 }
 
@@ -221,7 +270,7 @@ function renderSidebar() {
 
   if (!u) {
     footer.innerHTML = `
-      <button class="btn btn-lime" id="sb-btn-login" style="width:100%"><i class="ti ti-login"></i> Iniciar Sesión / Demo</button>
+      <button class="btn btn-lime" id="sb-btn-login" style="width:100%"><i class="ti ti-login"></i> Iniciar Sesión</button>
     `;
     document.getElementById('sb-btn-login').onclick = () => openAuthModal('login');
   } else {
@@ -233,21 +282,22 @@ function renderSidebar() {
           <div style="font-size:0.7rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHTML(u.email)}</div>
         </div>
       </div>
-      <button class="btn btn-sm btn-secondary" id="sb-btn-switch" style="width:100%"><i class="ti ti-arrows-exchange"></i> Cambiar Nivel de Cuenta</button>
+      <button class="btn btn-sm btn-secondary" id="sb-btn-switch" style="width:100%"><i class="ti ti-arrows-exchange"></i> Cambiar de Cuenta</button>
     `;
     document.getElementById('sb-btn-switch').onclick = () => openAuthModal('login');
   }
 }
 
 function renderTopbar() {
+  const activeCourse = (appState.db?.courses || []).find(c => c.id === appState.selectedCourseId);
   const titleMap = {
     'public-catalog': ['Portal Institucional', 'Catálogo de Cursos'],
-    'course-detail': ['Catálogo / Programa', 'Ficha Técnica del Curso'],
+    'course-detail': ['Catálogo / Programa', activeCourse ? activeCourse.titulo : 'Ficha Técnica del Curso'],
     'about': ['Institucional & SaaS', 'Nosotros y Soluciones B2B'],
     'validator': ['Registro Criptográfico', 'Verificador Oficial de Certificados'],
     'student-dashboard': ['Portal Estudiante', 'Mi Dashboard Académico'],
     'my-courses': ['Portal Estudiante', 'Mis Cursos Matriculados'],
-    'classroom': ['Aula Virtual Pro', 'Sala de Clases Interactiva'],
+    'classroom': ['Aula Virtual Pro', activeCourse ? activeCourse.titulo : 'Sala de Clases Interactiva'],
     'my-orders': ['Facturación Cliente', 'Historial de Pedidos'],
     'my-certificates': ['Logros & Bóveda SHA-256', 'Mis Certificados'],
     'my-profile': ['Configuración Personal', 'Mi Perfil y Documento DNI'],
@@ -284,7 +334,7 @@ function renderTopbar() {
       <div id="profile-chip-wrap" style="position:relative">
         <div class="profile-chip" id="tb-profile-trigger">
           <div class="avatar-circle">${escapeHTML(u.avatar || 'US')}</div>
-          <div style="text-align:left;line-height:1.15">
+          <div class="profile-chip-meta" style="text-align:left;line-height:1.15">
             <div style="font-weight:800;font-size:0.8rem">${firstNom} ${firstApe}</div>
             <div style="font-size:0.68rem;color:var(--primary);font-weight:700">${escapeHTML((u.rol || '').toUpperCase())}</div>
           </div>
@@ -298,7 +348,7 @@ function renderTopbar() {
           </div>
           <button class="nav-item" id="pop-profile"><i class="ti ti-user"></i> Mi Perfil</button>
           ${u.rol === 'estudiante' ? `<button class="nav-item" id="pop-courses"><i class="ti ti-book"></i> Mis Cursos</button>` : ''}
-          <button class="nav-item" id="pop-switch"><i class="ti ti-arrows-exchange"></i> Cambiar de Rol / Demo</button>
+          <button class="nav-item" id="pop-switch"><i class="ti ti-arrows-exchange"></i> Cambiar de Cuenta</button>
           <div style="border-top:1px solid var(--border);margin-top:0.4rem;padding-top:0.4rem">
             <button class="nav-item" id="pop-logout" style="color:var(--danger)"><i class="ti ti-logout"></i> Cerrar Sesión</button>
           </div>
