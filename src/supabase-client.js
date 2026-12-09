@@ -92,6 +92,45 @@ function jsonResponse(data, status = 200) {
   });
 }
 
+const SB_IMPERSONATE_KEY = 'eduforge_v8_sb_impersonate';
+
+function mapProfileRow(p, b2bObj = {}) {
+  if (!p) return null;
+  const b2b = p.b2b_id ? (b2bObj[p.b2b_id] || null) : null;
+  return {
+    ...p,
+    b2bId: p.b2b_id || null,
+    habilitarIA: Boolean(p.habilitar_ia),
+    creadoEn: p.creado_en || '',
+    b2b,
+    aiEnabled: p.rol === 'master' || Boolean(p.habilitar_ia) || Boolean(b2b?.habilitarIA)
+  };
+}
+
+function mapCompanyRow(c) {
+  return {
+    ...c,
+    planId: c.plan_id,
+    commissionPct: c.commission_pct,
+    maxClients: c.max_clients,
+    maxStaff: c.max_staff,
+    maxCourses: c.max_courses,
+    licenseStart: c.license_start,
+    licenseEnd: c.license_end,
+    themeColor: c.theme_color,
+    secondaryColor: c.secondary_color,
+    contactoEmail: c.contacto_email,
+    habilitarPrecios: c.habilitar_precios,
+    habilitarExamenes: c.habilitar_examenes,
+    habilitarCertificadosCIP: c.habilitar_certificados_cip,
+    habilitarBovedaExterna: c.habilitar_boveda_externa,
+    habilitarCursosPropios: c.habilitar_cursos_propios,
+    habilitarWhiteLabel: c.habilitar_white_label,
+    habilitarIA: c.habilitar_ia,
+    allowedCourses: c.allowed_courses || []
+  };
+}
+
 async function loadSupabaseBootstrap() {
   const { data: { session } } = await supabaseClient.auth.getSession();
   const [plansRes, compRes, coursesRes, revRes, annRes, setRes] = await Promise.all([
@@ -103,13 +142,21 @@ async function loadSupabaseBootstrap() {
     supabaseClient.from('platform_settings').select('*').eq('id', 1).maybeSingle()
   ]);
 
-  let currentUser = null;
+  const b2bObj = {};
+  (compRes.data || []).forEach(c => {
+    b2bObj[c.id] = mapCompanyRow(c);
+  });
+
+  let realUser = null;
+  let activeUser = null;
+  let isImpersonating = false;
   let profiles = [];
   let enrollmentsMap = {};
   let certsMap = {};
   let extCertsMap = {};
   let orders = [];
   let quotes = [];
+  let coupons = [];
   let submissions = [];
   let comments = [];
   let auditLogs = [];
@@ -127,8 +174,26 @@ async function loadSupabaseBootstrap() {
       supabaseClient.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100)
     ]);
 
-    profiles = profRes.data || [];
+    profiles = (profRes.data || []).map(p => mapProfileRow(p, b2bObj));
     const me = profiles.find(p => p.id === session.user.id) || profiles.find(p => p.email === session.user.email);
+    realUser = me || null;
+
+    if (realUser?.rol === 'master') {
+      const { data: coupData } = await supabaseClient.from('coupons').select('*');
+      coupons = (coupData || []).map(cp => ({ ...cp, maxUsos: cp.max_usos }));
+      try {
+        const impEmail = sessionStorage.getItem(SB_IMPERSONATE_KEY);
+        const impTarget = impEmail ? profiles.find(p => p.email === impEmail) : null;
+        if (impTarget && impTarget.email !== realUser.email) {
+          activeUser = impTarget;
+          isImpersonating = true;
+        }
+      } catch {}
+    } else {
+      try { sessionStorage.removeItem(SB_IMPERSONATE_KEY); } catch {}
+    }
+    if (!activeUser) activeUser = realUser;
+
     (enrRes.data || []).forEach(e => {
       enrollmentsMap[e.email] = enrollmentsMap[e.email] || {};
       enrollmentsMap[e.email][e.course_id] = {
@@ -143,61 +208,35 @@ async function loadSupabaseBootstrap() {
     (certRes.data || []).forEach(c => { certsMap[c.code] = { ...c, cursoId: c.curso_id, fechaVencimiento: c.fecha_vencimiento }; });
     (extRes.data || []).forEach(ec => {
       extCertsMap[ec.email] = extCertsMap[ec.email] || [];
-      extCertsMap[ec.email].push(ec);
+      extCertsMap[ec.email].push({ ...ec, fileUrl: ec.file_url || ec.storage_path || '' });
     });
-    orders = ordRes.data || [];
-    quotes = qtRes.data || [];
+    orders = (ordRes.data || []).map(o => ({ ...o, courseIds: o.course_ids || [] }));
+    quotes = (qtRes.data || []).map(q => ({ ...q, b2bId: q.b2b_id, precioUnitario: q.precio_unitario }));
     submissions = (subRes.data || []).map(s => ({
       id: s.id, courseId: s.course_id, lessonId: s.lesson_id, courseTitle: s.course_title,
       lessonTitle: s.lesson_title, studentEmail: s.student_email, studentName: s.student_name,
       fileName: s.file_name, fileUrl: s.file_url, notes: s.notes, submittedAt: s.submitted_at,
       status: s.status, grade: s.grade, teacherFeedback: s.teacher_feedback
     }));
-    comments = comRes.data || [];
+    comments = (comRes.data || []).map(cm => ({ ...cm, courseId: cm.course_id, leccionId: cm.leccion_id }));
     auditLogs = logRes.data || [];
-
-    const b2bMapTemp = Object.fromEntries((compRes.data || []).map(c => [c.id, c]));
-    if (me) {
-      const b2b = me.b2b_id ? (b2bMapTemp[me.b2b_id] || null) : null;
-      currentUser = {
-        ...me,
-        b2bId: me.b2b_id,
-        b2b,
-        aiEnabled: me.rol === 'master' || Boolean(me.habilitar_ia) || Boolean(b2b?.habilitar_ia)
-      };
-    }
   }
-
-  const b2bObj = {};
-  (compRes.data || []).forEach(c => {
-    b2bObj[c.id] = {
-      ...c,
-      maxClients: c.max_clients,
-      maxStaff: c.max_staff,
-      maxCourses: c.max_courses,
-      licenseStart: c.license_start,
-      licenseEnd: c.license_end,
-      themeColor: c.theme_color,
-      secondaryColor: c.secondary_color,
-      habilitarPrecios: c.habilitar_precios,
-      habilitarExamenes: c.habilitar_examenes,
-      habilitarCertificadosCIP: c.habilitar_certificados_cip,
-      habilitarBovedaExterna: c.habilitar_boveda_externa,
-      habilitarCursosPropios: c.habilitar_cursos_propios,
-      habilitarWhiteLabel: c.habilitar_white_label,
-      habilitarIA: c.habilitar_ia,
-      allowedCourses: c.allowed_courses || []
-    };
-  });
 
   const sRow = setRes.data || {};
   return jsonResponse({
     mode: 'supabase',
-    realUser: currentUser,
-    user: currentUser,
-    impersonating: false,
+    realUser,
+    user: activeUser,
+    impersonating: isImpersonating,
     db: {
-      plans: plansRes.data || [],
+      plans: (plansRes.data || []).map(p => ({
+        ...p,
+        precioMensual: p.precio_mensual,
+        maxClientsDefault: p.max_clients_default,
+        maxStaffDefault: p.max_staff_default,
+        maxCoursesDefault: p.max_courses_default,
+        commissionPct: p.commission_pct
+      })),
       b2b: b2bObj,
       users: profiles,
       courses: (coursesRes.data || []).map(c => ({
@@ -216,7 +255,7 @@ async function loadSupabaseBootstrap() {
       reviews: (revRes.data || []).map(r => ({ ...r, courseId: r.course_id })),
       orders,
       quotes,
-      coupons: [],
+      coupons,
       comments,
       announcements: annRes.data || [],
       auditLogs,
@@ -256,6 +295,7 @@ async function handleSupabaseFetch(urlObj, init) {
   if (path === '/api/action' && init?.method === 'POST') {
     const { type, payload = {} } = init.body ? JSON.parse(init.body) : {};
     if (type === 'auth.login') {
+      try { sessionStorage.removeItem(SB_IMPERSONATE_KEY); } catch {}
       const { data, error } = await supabaseClient.auth.signInWithPassword({
         email: String(payload.email || '').trim().toLowerCase(),
         password: String(payload.password || '')
@@ -273,8 +313,25 @@ async function handleSupabaseFetch(urlObj, init) {
       return jsonResponse({ success: true, user: { email: data.user?.email, nombre: payload.nombre } });
     }
     if (type === 'auth.logout') {
+      try { sessionStorage.removeItem(SB_IMPERSONATE_KEY); } catch {}
       await supabaseClient.auth.signOut();
       return jsonResponse({ success: true });
+    }
+    if (type === 'auth.impersonate') {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session?.user) return jsonResponse({ error: 'Sesión no iniciada.' }, 401);
+      const { data: meRow } = await supabaseClient.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+      if (!meRow || meRow.rol !== 'master') return jsonResponse({ error: 'Exclusivo del Administrador Master.' }, 403);
+      if (!payload.targetEmail) {
+        try { sessionStorage.removeItem(SB_IMPERSONATE_KEY); } catch {}
+        return jsonResponse({ success: true, user: mapProfileRow(meRow), impersonating: false });
+      }
+      const { data: targetRow } = await supabaseClient.from('profiles').select('*').eq('email', String(payload.targetEmail).trim().toLowerCase()).maybeSingle();
+      if (!targetRow) return jsonResponse({ error: 'Usuario objetivo no encontrado.' }, 404);
+      try { sessionStorage.setItem(SB_IMPERSONATE_KEY, targetRow.email); } catch {}
+      const { data: b2bRow } = targetRow.b2b_id ? await supabaseClient.from('companies').select('*').eq('id', targetRow.b2b_id).maybeSingle() : { data: null };
+      const b2bMap = b2bRow ? { [b2bRow.id]: mapCompanyRow(b2bRow) } : {};
+      return jsonResponse({ success: true, user: mapProfileRow(targetRow, b2bMap), impersonating: true });
     }
 
     const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('eduforge_dispatch_action', { p_type: type, p_payload: payload });

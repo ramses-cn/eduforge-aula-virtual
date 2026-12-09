@@ -186,17 +186,100 @@
     return { ...safeUser, b2b, aiEnabled: isAIEnabledForUser(db, safeUser) };
   }
 
-  function sanitizeDbForClient(db, realUser) {
+  function isUserSuspended(db, user) {
+    if (!user) return false;
+    if (user.activo === false) return true;
+    if (user.rol !== 'master' && user.b2bId && db.b2b?.[user.b2bId]?.status === 'suspendida') return true;
+    return false;
+  }
+
+  function sanitizeDbForClient(db, viewerUser) {
     const clone = JSON.parse(JSON.stringify(db));
-    const isMaster = realUser && realUser.rol === 'master';
+    const role = viewerUser?.rol || 'public';
+    const isMaster = role === 'master';
     clone.users = (clone.users || []).map(u => {
       const { password: _pw, ...safeU } = u;
       return safeU;
     });
-    if (!isMaster) {
-      if (clone.settings?.llm?.apiKey) clone.settings.llm.apiKey = '';
-      clone.coupons = [];
+
+    if (isMaster) return clone;
+
+    if (clone.settings?.llm) clone.settings.llm.apiKey = '';
+    clone.coupons = [];
+    clone.auditLogs = [];
+
+    if (!viewerUser) {
+      clone.users = [];
+      clone.orders = [];
+      clone.enrollments = {};
+      clone.submissions = [];
+      clone.externalCertificates = {};
+      clone.certificates = {};
+      clone.quotes = [];
+      clone.b2b = {};
+      clone.courses = (clone.courses || []).filter(c => !c.ownerB2B);
+      return clone;
     }
+
+    if (role === 'estudiante') {
+      const myEmail = viewerUser.email;
+      const myB2B = viewerUser.b2bId;
+      clone.users = clone.users.filter(u => u.email === myEmail);
+      clone.b2b = myB2B && clone.b2b?.[myB2B] ? { [myB2B]: clone.b2b[myB2B] } : {};
+      clone.courses = (clone.courses || []).filter(c => !c.ownerB2B || (myB2B && c.ownerB2B === myB2B));
+      clone.enrollments = { [myEmail]: clone.enrollments?.[myEmail] || {} };
+      clone.orders = (clone.orders || []).filter(o => o.email === myEmail);
+      clone.submissions = (clone.submissions || []).filter(s => s.studentEmail === myEmail);
+      clone.externalCertificates = { [myEmail]: clone.externalCertificates?.[myEmail] || [] };
+      const ownCerts = {};
+      Object.entries(clone.certificates || {}).forEach(([k, v]) => {
+        if (v && v.email === myEmail) ownCerts[k] = v;
+      });
+      clone.certificates = ownCerts;
+      clone.quotes = [];
+      return clone;
+    }
+
+    // empresa / colaborador tenant scoping
+    const tenantId = viewerUser.b2bId;
+    if (!tenantId) {
+      clone.users = clone.users.filter(u => u.email === viewerUser.email);
+      clone.b2b = {};
+      clone.courses = [];
+      clone.enrollments = {};
+      clone.orders = [];
+      clone.submissions = [];
+      clone.externalCertificates = {};
+      clone.certificates = {};
+      clone.quotes = [];
+      return clone;
+    }
+
+    const tenantUsers = clone.users.filter(u => u.b2bId === tenantId);
+    const tenantEmails = new Set(tenantUsers.map(u => u.email));
+    tenantEmails.add(viewerUser.email);
+    const tenantCourseIds = new Set(
+      (clone.courses || []).filter(c => c.ownerB2B === tenantId).map(c => c.id)
+    );
+
+    clone.users = tenantUsers;
+    clone.b2b = clone.b2b?.[tenantId] ? { [tenantId]: clone.b2b[tenantId] } : {};
+    clone.courses = (clone.courses || []).filter(c => !c.ownerB2B || c.ownerB2B === tenantId);
+
+    const scopedEnr = {};
+    tenantEmails.forEach(em => {
+      if (clone.enrollments?.[em]) scopedEnr[em] = clone.enrollments[em];
+    });
+    clone.enrollments = scopedEnr;
+    clone.orders = (clone.orders || []).filter(o => tenantEmails.has(o.email));
+    clone.submissions = (clone.submissions || []).filter(s => tenantEmails.has(s.studentEmail) || tenantCourseIds.has(s.courseId));
+    clone.externalCertificates = {};
+    const scopedCerts = {};
+    Object.entries(clone.certificates || {}).forEach(([k, v]) => {
+      if (v && (tenantEmails.has(v.email) || tenantCourseIds.has(v.cursoId))) scopedCerts[k] = v;
+    });
+    clone.certificates = scopedCerts;
+    clone.quotes = (clone.quotes || []).filter(q => q.b2bId === tenantId);
     return clone;
   }
 
@@ -230,11 +313,20 @@
 
     enrollment.passed = true;
     const dateStamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const dniClean = (user.dni || '00000000').replace(/\D/g, '');
+    const rawDni = String(user.dni || '').replace(/\D/g, '');
+    let hashAcc = 7;
+    for (const ch of String(user.email || '')) hashAcc = ((hashAcc * 31) + ch.charCodeAt(0)) | 0;
+    const dniClean = rawDni.length >= 6 ? rawDni : `U${Math.abs(hashAcc).toString(36).toUpperCase().slice(0, 6)}`;
     const b2b = user.b2bId && db.b2b[user.b2bId] ? db.b2b[user.b2bId] : null;
     const prefix = b2b ? (b2b.siglas || 'B2B').toUpperCase() : 'JL';
     const cipSuffix = (course.acreditacionCIP && (!b2b || b2b.habilitarCertificadosCIP !== false)) ? '-CIP' : '';
-    const code = `${prefix}-01${course.codigo || 'CUR'}-${dateStamp}-${dniClean}-01${cipSuffix}`;
+    db.certificates = db.certificates || {};
+    let seq = Object.keys(db.certificates).length + 1;
+    let code = `${prefix}-01${course.codigo || 'CUR'}-${dateStamp}-${dniClean}-${String(seq).padStart(2, '0')}${cipSuffix}`;
+    while (db.certificates[code]) {
+      seq++;
+      code = `${prefix}-01${course.codigo || 'CUR'}-${dateStamp}-${dniClean}-${String(seq).padStart(2, '0')}${cipSuffix}`;
+    }
 
     enrollment.certificateCode = code;
     const expDate = new Date();
@@ -300,8 +392,8 @@
       const apellido = (payload.apellido || '').trim();
       const dni = (payload.dni || '').trim();
       const password = String(payload.password || '');
-      if (!emailNorm || !nombre || !apellido || !dni || password.length < 4) {
-        return jsonRes({ error: 'Completa nombre, apellido, DNI, correo electrónico y contraseña (mínimo 4 caracteres).' }, 400);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm) || !nombre || !apellido || !dni || password.length < 4) {
+        return jsonRes({ error: 'Completa nombre, apellido, DNI, un correo válido y contraseña (mínimo 4 caracteres).' }, 400);
       }
       if (db.users.some(u => u.email.toLowerCase() === emailNorm)) {
         return jsonRes({ error: 'Este correo electrónico ya se encuentra registrado.' }, 400);
@@ -346,16 +438,26 @@
     }
 
     if (!activeUser) return jsonRes({ error: 'Sesión no iniciada.' }, 401);
+    if (realUser && isUserSuspended(db, realUser)) {
+      setSessionEmail(null);
+      return jsonRes({ error: 'Tu sesión expiró porque la cuenta o licencia corporativa fue suspendida.' }, 403);
+    }
 
     if (type === 'profile.update') {
-      activeUser.nombre = (payload.nombre || activeUser.nombre).trim();
-      activeUser.apellido = (payload.apellido || activeUser.apellido).trim();
+      const nextNombre = payload.nombre !== undefined ? String(payload.nombre).trim() : activeUser.nombre;
+      const nextApellido = payload.apellido !== undefined ? String(payload.apellido).trim() : activeUser.apellido;
+      if (!nextNombre || !nextApellido) return jsonRes({ error: 'Nombre y apellido no pueden quedar vacíos.' }, 400);
+      if (payload.newPassword !== undefined && payload.newPassword !== '' && String(payload.newPassword).length < 6) {
+        return jsonRes({ error: 'La nueva contraseña debe tener al menos 6 caracteres.' }, 400);
+      }
+      activeUser.nombre = nextNombre;
+      activeUser.apellido = nextApellido;
       activeUser.dni = payload.dni !== undefined ? String(payload.dni).trim() : activeUser.dni;
       activeUser.celular = payload.celular !== undefined ? String(payload.celular).trim() : activeUser.celular;
       activeUser.cargo = payload.cargo !== undefined ? String(payload.cargo).trim() : activeUser.cargo;
       activeUser.bio = payload.bio !== undefined ? String(payload.bio) : activeUser.bio;
       activeUser.avatar = ((activeUser.nombre[0] || 'U') + (activeUser.apellido[0] || 'S')).toUpperCase();
-      if (payload.newPassword) activeUser.password = payload.newPassword;
+      if (payload.newPassword) activeUser.password = String(payload.newPassword);
 
       Object.values(db.certificates || {}).forEach(cert => {
         if (cert.email === activeUser.email) {
@@ -364,7 +466,8 @@
         }
       });
       addAudit(db, activeUser.email, activeUser.rol, 'Actualización de Perfil', `Actualizó datos personales / DNI (${activeUser.dni}).`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true, user: enrichUser(db, activeUser) });
     }
 
@@ -597,6 +700,7 @@
         return jsonRes({ error: 'Completa el nombre del certificado, institución y fecha de emisión.' }, 400);
       }
       db.externalCertificates[activeUser.email] = db.externalCertificates[activeUser.email] || [];
+      const cleanFileUrl = payload.fileUrl ? sanitizeCleanUrl(payload.fileUrl, { allowData: true }) : '';
       db.externalCertificates[activeUser.email].unshift({
         id: `ext-${Date.now()}`,
         titulo,
@@ -604,6 +708,7 @@
         horas: Number(payload.horas) || 24,
         fecha,
         archivo: payload.archivo || 'diploma_externo.pdf',
+        fileUrl: cleanFileUrl,
         hash: randomSHA256()
       });
       addAudit(db, activeUser.email, activeUser.rol, 'Bóveda Profesional', `Registró certificado externo: ${titulo}.`);
@@ -619,6 +724,9 @@
       const orderId = `#000${nextNum}`;
       const selectedCourses = db.courses.filter(c => courseIds.includes(c.id));
       if (selectedCourses.length === 0) return jsonRes({ error: 'No hay cursos válidos seleccionados.' }, 400);
+      if (selectedCourses.some(c => c.convocatoria === 'cerrada')) {
+        return jsonRes({ error: 'Uno o más cursos seleccionados tienen la convocatoria cerrada.' }, 400);
+      }
 
       const globalDisc = Number(db.settings?.globalDiscount || 0);
       const isB2BFree = Boolean(activeUser.b2bId && db.b2b?.[activeUser.b2bId]?.habilitarPrecios === false);
@@ -630,15 +738,16 @@
       let appliedCouponLabel = cupon || '-';
       if (couponCode && !isB2BFree) {
         const coup = (db.coupons || []).find(c => c.code === String(couponCode).trim().toUpperCase());
-        if (coup && coup.activo !== false) {
-          if (coup.maxUsos && coup.usos >= coup.maxUsos) {
-            return jsonRes({ error: 'Este cupón ha alcanzado su límite máximo de usos.' }, 400);
-          }
-          if (coup.type === 'percent') serverRawTotal = serverRawTotal * (1 - (Number(coup.value) || 0) / 100);
-          else if (coup.type === 'fixed') serverRawTotal = Math.max(0, serverRawTotal - (Number(coup.value) || 0));
-          coup.usos = (coup.usos || 0) + 1;
-          appliedCouponLabel = `${coup.code}`;
+        if (!coup || coup.activo === false) {
+          return jsonRes({ error: 'El cupón ingresado no es válido o fue desactivado.' }, 400);
         }
+        if (coup.maxUsos && coup.usos >= coup.maxUsos) {
+          return jsonRes({ error: 'Este cupón ha alcanzado su límite máximo de usos.' }, 400);
+        }
+        if (coup.type === 'percent') serverRawTotal = serverRawTotal * (1 - (Number(coup.value) || 0) / 100);
+        else if (coup.type === 'fixed') serverRawTotal = Math.max(0, serverRawTotal - (Number(coup.value) || 0));
+        coup.usos = (coup.usos || 0) + 1;
+        appliedCouponLabel = `${coup.code}`;
       }
 
       const cleanTotal = Number(Math.max(0, serverRawTotal * currFactor).toFixed(2));
@@ -722,8 +831,8 @@
       const nombre = (payload.nombre || '').trim();
       const apellido = (payload.apellido || '').trim();
       const emailNorm = (payload.email || '').trim().toLowerCase();
-      if (!nombre || !apellido || !emailNorm) {
-        return jsonRes({ error: 'Nombre, apellido y correo electrónico son obligatorios.' }, 400);
+      if (!nombre || !apellido || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
+        return jsonRes({ error: 'Nombre, apellido y correo electrónico válido son obligatorios.' }, 400);
       }
 
       const currentClients = db.users.filter(u => u.b2bId === targetB2B && u.rol === 'estudiante');
@@ -735,6 +844,15 @@
 
       if (db.users.some(u => u.email.toLowerCase() === emailNorm)) {
         return jsonRes({ error: 'Ya existe un usuario con ese correo electrónico.' }, 400);
+      }
+
+      if (payload.courseId) {
+        const courseObj = db.courses.find(c => c.id === payload.courseId);
+        if (!courseObj) return jsonRes({ error: 'Curso seleccionado no existe.' }, 404);
+        const allowedForTenant = activeUser.rol === 'master' || !courseObj.ownerB2B || courseObj.ownerB2B === targetB2B || (company.allowedCourses || []).includes(courseObj.id);
+        if (!allowedForTenant) {
+          return jsonRes({ error: 'Tu organización no tiene permisos sobre este curso.' }, 403);
+        }
       }
 
       const newClient = {
@@ -767,8 +885,10 @@
         };
       }
       addAudit(db, activeUser.email, activeUser.rol, 'Alta Cliente Corporativo', `${company.siglas}: Registró a ${newClient.nombre} ${newClient.apellido} (Cupo ${currentClients.length + 1}/${company.maxClients}).`);
-      await persistDB(db);
-      return jsonRes({ success: true, client: newClient });
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
+      const { password: _pw, ...safeClient } = newClient;
+      return jsonRes({ success: true, client: safeClient });
     }
 
     if (type === 'company.bulkAddClients') {
@@ -785,13 +905,17 @@
       let skippedInvalid = 0;
       let skippedQuota = 0;
       let quotaReached = false;
-      const validCourses = new Set(db.courses.map(c => c.id));
+      const validCourses = new Set(
+        db.courses
+          .filter(c => activeUser.rol === 'master' || !c.ownerB2B || c.ownerB2B === targetB2B || (company.allowedCourses || []).includes(c.id))
+          .map(c => c.id)
+      );
 
       for (const r of rows) {
         const nombre = String(r.nombre || '').trim();
         const apellido = String(r.apellido || '').trim();
         const emailNorm = String(r.email || '').trim().toLowerCase();
-        if (!nombre || !apellido || !emailNorm || !emailNorm.includes('@')) {
+        if (!nombre || !apellido || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
           skippedInvalid++;
           continue;
         }
@@ -823,11 +947,11 @@
           creadoEn: new Date().toISOString().slice(0, 10)
         };
         db.users.push(newClient);
+        db.enrollments[emailNorm] = db.enrollments[emailNorm] || {};
         currentCount++;
         added++;
         const cid = validCourses.has(r.courseId) ? r.courseId : (validCourses.has(payload.defaultCourseId) ? payload.defaultCourseId : null);
         if (cid) {
-          db.enrollments[emailNorm] = db.enrollments[emailNorm] || {};
           db.enrollments[emailNorm][cid] = {
             enrolledAt: new Date().toISOString().slice(0, 10),
             lecCompleted: {},
@@ -840,7 +964,8 @@
       }
 
       addAudit(db, activeUser.email, activeUser.rol, 'Carga Masiva CSV B2B', `${company.siglas}: Importó ${added} trabajador(es) (${skippedDuplicate} dup, ${skippedQuota} sin cupo).`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({
         success: true,
         added,
@@ -857,8 +982,17 @@
       const { targetEmail, courseId } = payload;
       const targetUser = db.users.find(u => u.email === targetEmail);
       if (!targetUser) return jsonRes({ error: 'Usuario no encontrado.' }, 404);
-      if (activeUser.rol === 'empresa' && targetUser.b2bId !== activeUser.b2bId) {
-        return jsonRes({ error: 'No puedes asignar cursos a usuarios externos a tu organización.' }, 403);
+      const courseObj = db.courses.find(c => c.id === courseId);
+      if (!courseObj) return jsonRes({ error: 'Curso no encontrado.' }, 404);
+      if (activeUser.rol === 'empresa') {
+        if (!activeUser.b2bId || targetUser.b2bId !== activeUser.b2bId) {
+          return jsonRes({ error: 'No puedes asignar cursos a usuarios externos a tu organización.' }, 403);
+        }
+        const comp = db.b2b[activeUser.b2bId];
+        const allowedForTenant = !courseObj.ownerB2B || courseObj.ownerB2B === activeUser.b2bId || (comp?.allowedCourses || []).includes(courseObj.id);
+        if (!allowedForTenant) {
+          return jsonRes({ error: 'Tu organización no tiene permisos sobre este curso.' }, 403);
+        }
       }
       db.enrollments[targetEmail] = db.enrollments[targetEmail] || {};
       if (!db.enrollments[targetEmail][courseId]) {
@@ -872,19 +1006,21 @@
         };
       }
       addAudit(db, activeUser.email, activeUser.rol, 'Asignación de Curso B2B', `Matriculó a ${targetEmail} en curso ${courseId}.`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true });
     }
 
     if (type === 'company.addStaff') {
       if (activeUser.rol !== 'master' && activeUser.rol !== 'empresa') return jsonRes({ error: 'Sin permisos.' }, 403);
       const targetB2B = activeUser.rol === 'master' ? payload.b2bId : activeUser.b2bId;
+      if (activeUser.rol !== 'master' && !targetB2B) return jsonRes({ error: 'Empresa no vinculada.' }, 403);
       const company = db.b2b[targetB2B];
       const nombre = (payload.nombre || '').trim();
       const apellido = (payload.apellido || '').trim();
       const emailNorm = (payload.email || '').trim().toLowerCase();
-      if (!nombre || !apellido || !emailNorm) {
-        return jsonRes({ error: 'Nombre, apellido y correo institucional son obligatorios.' }, 400);
+      if (!nombre || !apellido || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
+        return jsonRes({ error: 'Nombre, apellido y correo institucional válido son obligatorios.' }, 400);
       }
 
       const assignedRol = activeUser.rol === 'master' && ['colaborador', 'empresa'].includes(payload.rol)
@@ -897,8 +1033,8 @@
       }
       const existing = db.users.find(u => u.email.toLowerCase() === emailNorm);
       if (existing) {
-        if (activeUser.rol !== 'master' && (existing.rol === 'master' || (existing.b2bId && existing.b2bId !== targetB2B))) {
-          return jsonRes({ error: 'No tienes permisos para modificar el rol de este usuario.' }, 403);
+        if (activeUser.rol !== 'master' && (existing.rol === 'master' || !existing.b2bId || existing.b2bId !== targetB2B)) {
+          return jsonRes({ error: 'Solo puedes asignar roles de instructor a cuentas pertenecientes a tu organización.' }, 403);
         }
         existing.rol = assignedRol;
         if (targetB2B) existing.b2bId = targetB2B;
@@ -922,7 +1058,8 @@
         });
       }
       addAudit(db, activeUser.email, activeUser.rol, 'Asignación de Rol Staff', `Registró colaborador ${emailNorm} (${assignedRol}).`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true });
     }
 
@@ -930,23 +1067,27 @@
       if (!['master', 'empresa'].includes(activeUser.rol)) return jsonRes({ error: 'Sin permisos.' }, 403);
       const b2bId = activeUser.rol === 'master' ? (payload.b2bId || activeUser.b2bId) : activeUser.b2bId;
       const comp = db.b2b[b2bId];
-      const licencias = Number(payload.licencias);
+      if (activeUser.rol !== 'master' && !comp) return jsonRes({ error: 'Organización B2B no encontrada.' }, 404);
+      const licencias = Math.floor(Number(payload.licencias));
       if (!licencias || licencias < 1) return jsonRes({ error: 'La cantidad de licencias debe ser mayor a 0.' }, 400);
+      const unitPrice = comp?.plan === 'Corporativo Enterprise' ? 40 : (comp?.plan === 'Empresarial Pro' ? 45 : 50);
+      const serverQuoteTotal = Number((licencias * unitPrice).toFixed(2));
       const quote = {
         id: `COT-2026-${100 + (db.quotes || []).length}`,
         b2bId,
-        empresa: comp ? comp.nombre : payload.empresa,
-        curso: payload.curso,
+        empresa: comp ? comp.nombre : (payload.empresa || 'Empresa B2B'),
+        curso: payload.curso || 'Ampliación de Cupos / Licencias Corporativas',
         licencias,
-        precioUnitario: Number(payload.precioUnitario),
-        total: Number(payload.total),
+        precioUnitario: unitPrice,
+        total: serverQuoteTotal,
         estado: 'pendiente',
         fecha: new Date().toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' }),
         contacto: activeUser.email
       };
       db.quotes.unshift(quote);
       addAudit(db, activeUser.email, activeUser.rol, 'Solicitud Cotización B2B', `${quote.empresa} solicitó +${quote.licencias} cupos (${quote.id}).`);
-      await persistDB(db);
+      const qErr = await saveOrQuotaErr(db);
+      if (qErr) return qErr;
       return jsonRes({ success: true, quote });
     }
 
@@ -982,7 +1123,7 @@
         const idx = db.courses.findIndex(c => c.id === payload.id);
         if (idx === -1) return jsonRes({ error: 'Curso no encontrado.' }, 404);
         const targetCourse = db.courses[idx];
-        if (activeUser.rol !== 'master' && targetCourse.ownerB2B !== activeUser.b2bId) {
+        if (activeUser.rol !== 'master' && (!activeUser.b2bId || targetCourse.ownerB2B !== activeUser.b2bId)) {
           return jsonRes({ error: 'Solo el Administrador Master puede editar el catálogo maestro global.' }, 403);
         }
         const nextOwner = activeUser.rol === 'master' ? (payload.ownerB2B || null) : targetCourse.ownerB2B;
@@ -1094,7 +1235,7 @@
       if (!['master', 'empresa'].includes(activeUser.rol)) return jsonRes({ error: 'Sin permisos.' }, 403);
       const idx = db.courses.findIndex(c => c.id === payload.courseId);
       if (idx === -1) return jsonRes({ error: 'Curso no encontrado.' }, 404);
-      if (activeUser.rol !== 'master' && db.courses[idx].ownerB2B !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && (!activeUser.b2bId || db.courses[idx].ownerB2B !== activeUser.b2bId)) {
         return jsonRes({ error: 'Solo el Administrador Master puede eliminar cursos globales.' }, 403);
       }
       const removed = db.courses.splice(idx, 1)[0];
@@ -1147,7 +1288,7 @@
       if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
       const course = db.courses.find(c => c.id === payload.courseId);
       if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
-      if (activeUser.rol !== 'master' && course.ownerB2B !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && (!activeUser.b2bId || course.ownerB2B !== activeUser.b2bId)) {
         return jsonRes({ error: 'Sin permisos sobre este curso.' }, 403);
       }
       if (payload.action === 'delete') {
@@ -1176,7 +1317,7 @@
       if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
       const course = db.courses.find(c => c.id === payload.courseId);
       if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
-      if (activeUser.rol !== 'master' && course.ownerB2B !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && (!activeUser.b2bId || course.ownerB2B !== activeUser.b2bId)) {
         return jsonRes({ error: 'Sin permisos sobre este curso.' }, 403);
       }
       const modTitle = (payload.titulo || '').trim();
@@ -1196,7 +1337,7 @@
       if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
       const course = db.courses.find(c => c.id === payload.courseId);
       if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
-      if (activeUser.rol !== 'master' && course.ownerB2B !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && (!activeUser.b2bId || course.ownerB2B !== activeUser.b2bId)) {
         return jsonRes({ error: 'Sin permisos sobre este programa.' }, 403);
       }
       const action = payload.action || 'add';
@@ -1275,7 +1416,7 @@
       if (!['master', 'empresa', 'colaborador'].includes(activeUser.rol)) return jsonRes({ error: 'Acceso denegado.' }, 403);
       const course = db.courses.find(c => c.id === payload.courseId);
       if (!course) return jsonRes({ error: 'Curso no encontrado.' }, 404);
-      if (activeUser.rol !== 'master' && course.ownerB2B !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && (!activeUser.b2bId || course.ownerB2B !== activeUser.b2bId)) {
         return jsonRes({ error: 'Sin permisos sobre este programa.' }, 403);
       }
       const mod = (course.modulos || []).find(m => m.id === payload.moduloId);
@@ -1309,7 +1450,7 @@
       if (!sub) return jsonRes({ error: 'Entrega no encontrada.' }, 404);
       const course = db.courses.find(c => c.id === sub.courseId);
       const stu = db.users.find(u => u.email === sub.studentEmail);
-      if (activeUser.rol !== 'master' && course?.ownerB2B !== activeUser.b2bId && stu?.b2bId !== activeUser.b2bId) {
+      if (activeUser.rol !== 'master' && (!activeUser.b2bId || (course?.ownerB2B !== activeUser.b2bId && stu?.b2bId !== activeUser.b2bId))) {
         return jsonRes({ error: 'Sin permisos para calificar entregas externas a tu organización.' }, 403);
       }
       const grade = Math.max(0, Math.min(20, Number(payload.grade)));
@@ -1578,7 +1719,11 @@
     if (path === '/api/bootstrap' && (!init || !init.method || init.method === 'GET')) {
       const db = await detectModeAndLoad();
       const { realEmail, impersonateEmail } = getSessionEmails();
-      const realUser = db.users.find(u => u.email === realEmail) || null;
+      let realUser = db.users.find(u => u.email === realEmail) || null;
+      if (realUser && isUserSuspended(db, realUser)) {
+        setSessionEmail(null);
+        realUser = null;
+      }
       const isImpersonating = Boolean(realUser && realUser.rol === 'master' && impersonateEmail);
       const activeUser = isImpersonating ? (db.users.find(u => u.email === impersonateEmail) || realUser) : realUser;
 
@@ -1587,7 +1732,7 @@
         realUser: enrichUser(db, realUser),
         user: enrichUser(db, activeUser),
         impersonating: isImpersonating,
-        db: sanitizeDbForClient(db, realUser)
+        db: sanitizeDbForClient(db, activeUser)
       });
     }
 

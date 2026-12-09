@@ -1,12 +1,13 @@
 // EduForge Enterprise V8 — Nivel 3: Portal Clientes / Estudiantes (Dashboard, Mis Cursos, Aula Virtual Pro, Pedidos, Certificados + Bóveda, Perfil)
 import {
   appState, apiAction, navigateTo, getCourseProgress, hasAIAccess, getCertValidity, getCourseRatingStats,
-  openModal, closeModal, showToast, escapeHTML, sanitizeUrl, copyShareLink, syncHashFromState
+  formatHumanDate, openModal, closeModal, showToast, escapeHTML, sanitizeUrl, copyShareLink, syncHashFromState
 } from './state.js';
 import { generateCertificatePDF, generateOrderInvoicePDF } from './pdf-generators.js';
 import {
   gradeOpenAnswerWithLLM, generateLessonStudyKitAI, askClassroomTutorAI
 } from './llm-engine.js';
+import { uploadFileToStorageOrLocal } from './supabase-client.js';
 
 let activeExamTimer = null;
 let activeProctorHandler = null;
@@ -98,7 +99,7 @@ function renderEnrolledCourseCard(email, c) {
     <article class="course-card">
       <div class="course-thumb" style="${safeThumb ? `background-image:url('${escapeHTML(safeThumb)}');` : ''}cursor:pointer" data-go-classroom="${escapeHTML(c.id)}">
         <div style="position:absolute;top:0.75rem;left:0.75rem">
-          <span class="badge-pill" style="background:var(--bg-surface);color:var(--text-main)">${escapeHTML(c.categoria)}</span>
+          <span class="badge-pill" style="background:rgba(15,23,42,0.84);color:#fff;backdrop-filter:blur(4px)">${escapeHTML(c.categoria)}</span>
         </div>
         ${prog.passed ? `<div style="position:absolute;top:0.75rem;right:0.75rem"><span class="badge-pill badge-ok">✓ Certificado</span></div>` : ''}
       </div>
@@ -202,6 +203,11 @@ export function renderClassroomProView(root) {
   const course = (appState.db?.courses || []).find(c => c.id === appState.selectedCourseId) || appState.db.courses[0];
   if (!course) return;
   const prog = getCourseProgress(user.email, course);
+  if (!prog.enrolled && user.rol !== 'master') {
+    showToast('Debes estar matriculado en este programa para ingresar al Aula Virtual.', 'error');
+    navigateTo('course-detail', { selectedCourseId: course.id });
+    return;
+  }
   const enr = prog.enr || { lecCompleted: {}, evals: {}, notes: {} };
   const allLessons = (course.modulos || []).flatMap(m => m.lecciones || []);
   const activeLecIdx = Math.max(0, allLessons.findIndex(l => l.id === appState.activeLessonId));
@@ -253,7 +259,7 @@ export function renderClassroomProView(root) {
                 <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:2rem;text-align:center">
                   <i class="ti ti-brand-zoom" style="font-size:3.5rem;color:#38bdf8;margin-bottom:0.5rem"></i>
                   <h4 style="font-size:1.25rem;font-weight:800">Sesión Sincrónica en Vivo vía Zoom</h4>
-                  <p style="color:#94a3b8;font-size:0.86rem;margin:0.35rem 0 1rem">Duración estimada: ${escapeHTML(activeLec.duracion || '2h 00m')}${activeLec.fechaProgramada ? ` • Programada: ${escapeHTML(activeLec.fechaProgramada)}` : ''}</p>
+                  <p style="color:#94a3b8;font-size:0.86rem;margin:0.35rem 0 1rem">Duración estimada: ${escapeHTML(activeLec.duracion || '2h 00m')}${activeLec.fechaProgramada ? ` • Programada: ${formatHumanDate(activeLec.fechaProgramada)}` : ''}</p>
                   <a href="${escapeHTML(safeZoomUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-lime"><i class="ti ti-external-link"></i> Ingresar a Sala Zoom</a>
                 </div>
               `
@@ -284,7 +290,7 @@ export function renderClassroomProView(root) {
               ` : ''}
             </div>
           </div>
-          <a href="#cls-syllabus" class="btn btn-sm btn-secondary mobile-syllabus-jump"><i class="ti ti-list"></i> Ver Temario (${prog.pct}%)</a>
+          <button type="button" id="btn-mobile-syllabus-jump" class="btn btn-sm btn-secondary mobile-syllabus-jump"><i class="ti ti-list"></i> Ver Temario (${prog.pct}%)</button>
         ` : `<div class="card" style="margin-bottom:1rem;color:var(--text-muted)">Este programa aún no tiene clases publicadas.</div>`}
 
         <div class="subtabs-bar" id="cls-subtabs">
@@ -372,6 +378,9 @@ export function renderClassroomProView(root) {
   };
 
   document.getElementById('btn-cls-back').onclick = () => navigateTo('my-courses');
+  document.getElementById('btn-mobile-syllabus-jump')?.addEventListener('click', () => {
+    document.getElementById('cls-syllabus')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   const btnJumpMat = document.getElementById('btn-jump-materials');
   if (btnJumpMat) btnJumpMat.onclick = () => {
     switchTabPartial('materials');
@@ -596,18 +605,18 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       });
     };
 
-    document.getElementById('sub-file-input').onchange = (e) => {
+    document.getElementById('sub-file-input').onchange = async (e) => {
       const f = e.target.files?.[0];
       if (!f) return;
       if (f.size > 1.5 * 1024 * 1024) {
         showToast('El archivo excede 1.5 MB; usa enlace Drive/URL.', 'error');
         return;
       }
-      const reader = new FileReader();
-      reader.onload = () => {
+      try {
+        const up = await uploadFileToStorageOrLocal('submissions', `${course.id}/${Date.now()}_${f.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`, f);
         attachedFile = {
           name: f.name,
-          dataUrl: String(reader.result || ''),
+          dataUrl: up.url || '',
           sizeLabel: `${Math.max(1, Math.round(f.size / 1024))} KB`
         };
         if (!document.getElementById('sub-name').value.trim()) {
@@ -615,8 +624,9 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
         }
         renderFileChip();
         showToast(`Archivo "${f.name}" adjuntado.`);
-      };
-      reader.readAsDataURL(f);
+      } catch (err) {
+        showToast(err?.message || 'No se pudo adjuntar el archivo.', 'error');
+      }
     };
     document.getElementById('btn-sub-send').onclick = async () => {
       const btn = document.getElementById('btn-sub-send');
@@ -1007,17 +1017,25 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       };
     });
 
+    const dlStorageKey = `eduforge_exam_dl_${evalKey}`;
     const btnStartEval = document.getElementById('btn-start-eval');
     if (btnStartEval) {
       btnStartEval.onclick = () => {
         startedEvalKey = evalKey;
+        try { sessionStorage.setItem(dlStorageKey, String(Date.now() + durMin * 60 * 1000)); } catch {}
         renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, allowExams, allowAI);
       };
     }
 
     const quizForm = document.getElementById('eval-quiz-form');
     if (evalStarted && quizForm) {
-      let remainingSec = durMin * 60;
+      let deadlineTs = Date.now() + durMin * 60 * 1000;
+      try {
+        const storedDl = Number(sessionStorage.getItem(dlStorageKey) || 0);
+        if (storedDl > Date.now()) deadlineTs = storedDl;
+        else sessionStorage.setItem(dlStorageKey, String(deadlineTs));
+      } catch {}
+      let remainingSec = Math.max(1, Math.ceil((deadlineTs - Date.now()) / 1000));
       let tabSwitches = 0;
       const timerEl = document.getElementById('eval-timer-badge');
       const proctorEl = document.getElementById('eval-proctor-badge');
@@ -1051,6 +1069,7 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
           }
           clearExamWatchers();
           startedEvalKey = null;
+          try { sessionStorage.removeItem(dlStorageKey); } catch {}
           const hadCertBefore = Boolean(certObj);
           const res = await apiAction('student.submitEval', { courseId: course.id, evalId: selectedEval.id, answers, openResults, tabSwitches });
           showToast(`Obtuviste ${res.score}/20 (${res.passed ? 'APROBADO' : 'NO APROBADO'})`, res.passed ? 'success' : 'error');
@@ -1066,7 +1085,7 @@ function renderClassroomTabPanel(panel, course, activeLec, enr, certObj, root, a
       };
 
       activeExamTimer = setInterval(() => {
-        remainingSec = Math.max(0, remainingSec - 1);
+        remainingSec = Math.max(0, Math.ceil((deadlineTs - Date.now()) / 1000));
         const mm = String(Math.floor(remainingSec / 60)).padStart(2, '0');
         const ss = String(remainingSec % 60).padStart(2, '0');
         if (timerEl) timerEl.innerHTML = `<i class="ti ti-clock"></i> ${mm}:${ss}`;
@@ -1237,12 +1256,78 @@ export function renderMyCertificatesView(root) {
   const officialCerts = Object.values(appState.db?.certificates || {}).filter(c => c.email === email);
   const externalCerts = appState.db?.externalCertificates?.[email] || [];
   const allowVault = !(appState.user.b2b && appState.user.b2b.habilitarBovedaExterna === false);
-  const q = (appState.myCertQuery || '').toLowerCase();
 
-  const filteredOfficial = officialCerts.filter(c => `${c.curso} ${c.code}`.toLowerCase().includes(q));
-  const filteredExternal = allowVault
-    ? externalCerts.filter(ext => `${ext.titulo} ${ext.institucion} ${ext.archivo}`.toLowerCase().includes(q))
-    : [];
+  const renderCertResultsHTML = (rawQ) => {
+    const q = (rawQ || '').toLowerCase();
+    const filteredOfficial = officialCerts.filter(c => `${c.curso} ${c.code}`.toLowerCase().includes(q));
+    const filteredExternal = allowVault
+      ? externalCerts.filter(ext => `${ext.titulo} ${ext.institucion} ${ext.archivo}`.toLowerCase().includes(q))
+      : [];
+    if (filteredOfficial.length === 0 && filteredExternal.length === 0) {
+      return `
+        <div class="empty-state" style="margin-bottom:2rem">
+          <i class="ti ti-certificate-off" style="font-size:2.4rem;color:var(--text-muted)"></i>
+          <h3 style="font-size:1.05rem;font-weight:800;color:var(--text-main);margin:0.5rem 0 0.25rem">${q ? 'Sin coincidencias en tus certificados' : 'Aún no tienes certificados emitidos'}</h3>
+          <p style="font-size:0.84rem;margin-bottom:1rem">${q ? 'Ningún certificado oficial ni externo coincide con tu búsqueda actual.' : 'Completa y aprueba un programa para generar tu certificado oficial o sube un diploma externo a tu bóveda.'}</p>
+          ${q ? `<button class="btn btn-primary btn-sm" id="btn-cert-reset"><i class="ti ti-refresh"></i> Limpiar búsqueda</button>` : ''}
+        </div>
+      `;
+    }
+    return `
+      <div class="courses-grid" style="margin-bottom:2rem">
+        ${filteredOfficial.map(cert => {
+          const course = appState.db.courses.find(c => c.id === cert.cursoId);
+          const val = getCertValidity(cert);
+          return `
+            <div class="course-card">
+              <div class="course-thumb" style="height:130px;background-image:url('${escapeHTML(course?.miniatura || 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&q=80&w=700')}')">
+                <div style="position:absolute;top:0.7rem;right:0.7rem">
+                  <span class="badge-pill ${val.badgeClass}">${escapeHTML(val.label)}</span>
+                </div>
+              </div>
+              <div class="course-card-body">
+                <h3 style="font-size:0.96rem;font-weight:800">${escapeHTML(cert.curso)}</h3>
+                <div class="course-card-meta"><span><i class="ti ti-calendar"></i> Emitido: ${escapeHTML(cert.fecha)}${cert.fechaVencimiento ? ` • Vence: ${escapeHTML(cert.fechaVencimiento)}` : ''}</span></div>
+                <div class="course-card-meta"><span><i class="ti ti-clock"></i> ${cert.horas || 150} horas académicas • Nota: ${cert.nota}/20</span></div>
+                <div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg-subtle);padding:0.45rem 0.65rem;border-radius:7px;margin-top:0.35rem;gap:0.35rem">
+                  <code style="font-size:0.72rem;font-weight:800;color:var(--primary);overflow:hidden;text-overflow:ellipsis">${escapeHTML(cert.code)}</code>
+                  <div style="display:flex;gap:0.25rem;flex-shrink:0">
+                    <button class="btn-icon" style="width:26px;height:26px" data-copy-code="${escapeHTML(cert.code)}" title="Copiar código"><i class="ti ti-copy"></i></button>
+                    <button class="btn-icon" style="width:26px;height:26px" data-share-cert="${escapeHTML(cert.code)}" title="Copiar enlace de verificación"><i class="ti ti-link"></i></button>
+                  </div>
+                </div>
+                <div style="display:flex;gap:0.45rem;margin-top:0.65rem">
+                  <button class="btn btn-primary" style="flex:1" data-dl-cert="${escapeHTML(cert.code)}" ${cert.estado === 'revocado' ? 'disabled' : ''}><i class="ti ti-download"></i> Descargar PDF</button>
+                  <button class="btn-icon" data-verify-jump="${escapeHTML(cert.code)}" title="Verificar en Validador"><i class="ti ti-external-link"></i></button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+
+        ${allowVault ? filteredExternal.map(ext => {
+          const safeExtUrl = sanitizeUrl(ext.fileUrl || '', { allowData: true });
+          return `
+            <div class="course-card">
+              <div class="course-card-body">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <span class="badge-pill badge-warn">Diploma Externo (Bóveda)</span>
+                  <span style="font-size:0.75rem;color:var(--text-muted)">${ext.horas || 24} h</span>
+                </div>
+                <h3 style="font-size:0.98rem;font-weight:800;margin-top:0.3rem">${escapeHTML(ext.titulo)}</h3>
+                <div class="course-card-meta"><span><i class="ti ti-building"></i> ${escapeHTML(ext.institucion)} • ${escapeHTML(ext.fecha)}</span></div>
+                <div style="font-family:monospace;font-size:0.66rem;background:var(--bg-page);padding:0.45rem;border-radius:6px;border:1px solid var(--border);word-break:break-all">${escapeHTML(ext.hash)}</div>
+                <div style="margin-top:auto;padding-top:0.6rem;display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
+                  <span style="font-size:0.78rem;color:var(--primary);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><i class="ti ti-paperclip"></i> ${escapeHTML(ext.archivo)}</span>
+                  ${safeExtUrl ? `<a class="btn btn-xs btn-secondary" href="${escapeHTML(safeExtUrl)}" download="${escapeHTML(ext.archivo || 'diploma_externo.pdf')}"><i class="ti ti-download"></i></a>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('') : ''}
+      </div>
+    `;
+  };
 
   root.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem">
@@ -1261,91 +1346,45 @@ export function renderMyCertificatesView(root) {
       <input type="text" class="form-control" id="cert-q-input" placeholder="Buscar por curso o código..." value="${escapeHTML(appState.myCertQuery || '')}">
     </div>
 
-    ${filteredOfficial.length === 0 && filteredExternal.length === 0 ? `
-      <div class="empty-state" style="margin-bottom:2rem">
-        <i class="ti ti-certificate-off" style="font-size:2.4rem;color:var(--text-muted)"></i>
-        <h3 style="font-size:1.05rem;font-weight:800;color:var(--text-main);margin:0.5rem 0 0.25rem">${q ? 'Sin coincidencias en tus certificados' : 'Aún no tienes certificados emitidos'}</h3>
-        <p style="font-size:0.84rem;margin-bottom:1rem">${q ? 'Ningún certificado oficial ni externo coincide con tu búsqueda actual.' : 'Completa y aprueba un programa para generar tu certificado oficial o sube un diploma externo a tu bóveda.'}</p>
-        ${q ? `<button class="btn btn-primary btn-sm" id="btn-cert-reset"><i class="ti ti-refresh"></i> Limpiar búsqueda</button>` : ''}
-      </div>
-    ` : `
-    <div class="courses-grid" style="margin-bottom:2rem">
-      ${filteredOfficial.map(cert => {
-        const course = appState.db.courses.find(c => c.id === cert.cursoId);
-        const val = getCertValidity(cert);
-        return `
-          <div class="course-card">
-            <div class="course-thumb" style="height:130px;background-image:url('${escapeHTML(course?.miniatura || 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&q=80&w=700')}')">
-              <div style="position:absolute;top:0.7rem;right:0.7rem">
-                <span class="badge-pill ${val.badgeClass}">${escapeHTML(val.label)}</span>
-              </div>
-            </div>
-            <div class="course-card-body">
-              <h3 style="font-size:0.96rem;font-weight:800">${escapeHTML(cert.curso)}</h3>
-              <div class="course-card-meta"><span><i class="ti ti-calendar"></i> Emitido: ${escapeHTML(cert.fecha)}${cert.fechaVencimiento ? ` • Vence: ${escapeHTML(cert.fechaVencimiento)}` : ''}</span></div>
-              <div class="course-card-meta"><span><i class="ti ti-clock"></i> ${cert.horas || 150} horas académicas • Nota: ${cert.nota}/20</span></div>
-              <div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg-subtle);padding:0.45rem 0.65rem;border-radius:7px;margin-top:0.35rem;gap:0.35rem">
-                <code style="font-size:0.72rem;font-weight:800;color:var(--primary);overflow:hidden;text-overflow:ellipsis">${escapeHTML(cert.code)}</code>
-                <div style="display:flex;gap:0.25rem;flex-shrink:0">
-                  <button class="btn-icon" style="width:26px;height:26px" data-copy-code="${escapeHTML(cert.code)}" title="Copiar código"><i class="ti ti-copy"></i></button>
-                  <button class="btn-icon" style="width:26px;height:26px" data-share-cert="${escapeHTML(cert.code)}" title="Copiar enlace de verificación"><i class="ti ti-link"></i></button>
-                </div>
-              </div>
-              <div style="display:flex;gap:0.45rem;margin-top:0.65rem">
-                <button class="btn btn-primary" style="flex:1" data-dl-cert="${escapeHTML(cert.code)}" ${cert.estado === 'revocado' ? 'disabled' : ''}><i class="ti ti-download"></i> Descargar PDF</button>
-                <button class="btn-icon" data-verify-jump="${escapeHTML(cert.code)}" title="Verificar en Validador"><i class="ti ti-external-link"></i></button>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('')}
-
-      ${allowVault ? filteredExternal.map(ext => `
-        <div class="course-card">
-          <div class="course-card-body">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <span class="badge-pill badge-warn">Diploma Externo (Bóveda)</span>
-              <span style="font-size:0.75rem;color:var(--text-muted)">${ext.horas || 24} h</span>
-            </div>
-            <h3 style="font-size:0.98rem;font-weight:800;margin-top:0.3rem">${escapeHTML(ext.titulo)}</h3>
-            <div class="course-card-meta"><span><i class="ti ti-building"></i> ${escapeHTML(ext.institucion)} • ${escapeHTML(ext.fecha)}</span></div>
-            <div style="font-family:monospace;font-size:0.66rem;background:var(--bg-page);padding:0.45rem;border-radius:6px;border:1px solid var(--border);word-break:break-all">${escapeHTML(ext.hash)}</div>
-            <div style="margin-top:auto;padding-top:0.6rem;font-size:0.78rem;color:var(--primary);font-weight:700"><i class="ti ti-paperclip"></i> ${escapeHTML(ext.archivo)}</div>
-          </div>
-        </div>
-      `).join('') : ''}
-    </div>`}
+    <div id="cert-results-wrap">${renderCertResultsHTML(appState.myCertQuery)}</div>
   `;
 
-  const btnCertReset = document.getElementById('btn-cert-reset');
-  if (btnCertReset) btnCertReset.onclick = () => { appState.myCertQuery = ''; renderMyCertificatesView(root); };
+  const bindCertCardEvents = () => {
+    document.getElementById('btn-cert-reset')?.addEventListener('click', () => {
+      appState.myCertQuery = '';
+      const inp = document.getElementById('cert-q-input');
+      if (inp) inp.value = '';
+      const wrap = document.getElementById('cert-results-wrap');
+      if (wrap) wrap.innerHTML = renderCertResultsHTML('');
+      bindCertCardEvents();
+    });
+    root.querySelectorAll('[data-copy-code]').forEach(b => {
+      b.onclick = () => {
+        navigator.clipboard?.writeText(b.getAttribute('data-copy-code'));
+        showToast('Código copiado al portapapeles.');
+      };
+    });
+    root.querySelectorAll('[data-share-cert]').forEach(b => {
+      b.onclick = () => copyShareLink(`?verify=${encodeURIComponent(b.getAttribute('data-share-cert'))}`, 'Enlace de verificación');
+    });
+    root.querySelectorAll('[data-dl-cert]').forEach(b => {
+      b.onclick = () => {
+        const cert = appState.db.certificates[b.getAttribute('data-dl-cert')];
+        if (cert) generateCertificatePDF(cert);
+      };
+    });
+    root.querySelectorAll('[data-verify-jump]').forEach(b => {
+      b.onclick = () => navigateTo('validator', { certQuery: b.getAttribute('data-verify-jump') });
+    });
+  };
+  bindCertCardEvents();
 
   document.getElementById('cert-q-input').oninput = e => {
     appState.myCertQuery = e.target.value;
-    renderMyCertificatesView(root);
-    const inp = document.getElementById('cert-q-input');
-    inp.focus();
-    inp.setSelectionRange(inp.value.length, inp.value.length);
+    const wrap = document.getElementById('cert-results-wrap');
+    if (wrap) wrap.innerHTML = renderCertResultsHTML(appState.myCertQuery);
+    bindCertCardEvents();
   };
-
-  root.querySelectorAll('[data-copy-code]').forEach(b => {
-    b.onclick = () => {
-      navigator.clipboard?.writeText(b.getAttribute('data-copy-code'));
-      showToast('Código copiado al portapapeles.');
-    };
-  });
-  root.querySelectorAll('[data-share-cert]').forEach(b => {
-    b.onclick = () => copyShareLink(`?verify=${encodeURIComponent(b.getAttribute('data-share-cert'))}`, 'Enlace de verificación');
-  });
-  root.querySelectorAll('[data-dl-cert]').forEach(b => {
-    b.onclick = () => {
-      const cert = appState.db.certificates[b.getAttribute('data-dl-cert')];
-      if (cert) generateCertificatePDF(cert);
-    };
-  });
-  root.querySelectorAll('[data-verify-jump]').forEach(b => {
-    b.onclick = () => navigateTo('validator', { certQuery: b.getAttribute('data-verify-jump') });
-  });
 
   const btnExt = document.getElementById('btn-upload-ext');
   if (btnExt) {
@@ -1359,19 +1398,30 @@ export function renderMyCertificatesView(root) {
         </div>
         <div class="form-grid-2">
           <div class="form-group"><label>Fecha de Emisión *</label><input type="date" class="form-control" id="ext-date" value="${new Date().toISOString().slice(0, 10)}"></div>
-          <div class="form-group"><label>Archivo PDF / Imagen</label><input type="file" class="form-control" id="ext-file"></div>
+          <div class="form-group"><label>Archivo PDF / Imagen (Máx 1.5MB)</label><input type="file" class="form-control" id="ext-file" accept=".pdf,.png,.jpg,.jpeg"></div>
         </div>
         <button class="btn btn-primary" id="btn-save-ext" style="width:100%"><i class="ti ti-shield-lock"></i> Sellar con SHA-256 y Guardar</button>
       `);
       document.getElementById('btn-save-ext').onclick = async () => {
         try {
-          const f = document.getElementById('ext-file');
+          const fEl = document.getElementById('ext-file');
+          const fileObj = fEl.files?.[0];
+          let fileUrl = '';
+          if (fileObj) {
+            if (fileObj.size > 1.5 * 1024 * 1024) {
+              showToast('El archivo excede 1.5 MB.', 'error');
+              return;
+            }
+            const up = await uploadFileToStorageOrLocal('submissions', `ext-certs/${Date.now()}_${fileObj.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`, fileObj);
+            fileUrl = up.url || '';
+          }
           await apiAction('student.uploadExternalCert', {
             titulo: document.getElementById('ext-title').value,
             institucion: document.getElementById('ext-inst').value,
             horas: document.getElementById('ext-hours').value,
             fecha: document.getElementById('ext-date').value,
-            archivo: f.files?.[0]?.name || 'certificado_externo.pdf'
+            archivo: fileObj?.name || 'certificado_externo.pdf',
+            fileUrl
           });
           closeModal();
           showToast('Certificado externo sellado y añadido a tu bóveda.');
@@ -1455,16 +1505,26 @@ export function renderMyProfileView(root) {
   });
 
   document.getElementById('btn-pf-save').onclick = async () => {
+    const nom = document.getElementById('pf-nombre').value.trim();
+    const ape = document.getElementById('pf-apellido').value.trim();
+    if (!nom || !ape) {
+      showToast('Nombre y apellido son obligatorios.', 'error');
+      return;
+    }
     const p1 = document.getElementById('pf-pass1').value;
     const p2 = document.getElementById('pf-pass2').value;
+    if (p1 && p1.length < 6) {
+      showToast('La nueva contraseña debe tener al menos 6 caracteres.', 'error');
+      return;
+    }
     if (p1 && p1 !== p2) {
       showToast('Las contraseñas nuevas no coinciden.', 'error');
       return;
     }
     try {
       await apiAction('profile.update', {
-        nombre: document.getElementById('pf-nombre').value.trim(),
-        apellido: document.getElementById('pf-apellido').value.trim(),
+        nombre: nom,
+        apellido: ape,
         dni: document.getElementById('pf-dni').value.trim(),
         celular: document.getElementById('pf-cel').value.trim(),
         cargo: document.getElementById('pf-cargo').value.trim(),

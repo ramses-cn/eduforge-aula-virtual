@@ -76,7 +76,7 @@ export function renderCompanyPortalView(root) {
               <span class="badge-pill" style="background:rgba(163,230,53,0.22);color:#d9f99d">${escapeHTML(company.plan)}</span>
               <span class="badge-pill ${company.status === 'activa' ? 'badge-ok' : 'badge-warn'}" style="background:rgba(255,255,255,0.16);color:#fff">Licencia ${escapeHTML((company.status || 'activa').toUpperCase())} • Vence ${escapeHTML(company.licenseEnd)}</span>
             </div>
-            <h2 style="font-size:1.55rem;font-weight:900">${escapeHTML(company.nombre)} <span style="font-weight:500;font-size:0.95rem;opacity:0.8">(RUC: ${escapeHTML(company.ruc)})</span></h2>
+            <h2 style="font-size:1.55rem;font-weight:900">${isColabOnly ? `Portal Docente / Colaborador — ${escapeHTML(company.nombre)}` : `${escapeHTML(company.nombre)} <span style="font-weight:500;font-size:0.95rem;opacity:0.8">(RUC: ${escapeHTML(company.ruc)})</span>`}</h2>
             <p style="font-size:0.84rem;color:rgba(255,255,255,0.82)">${escapeHTML(company.acreditacion)}</p>
           </div>
 
@@ -102,7 +102,7 @@ export function renderCompanyPortalView(root) {
           <strong style="color:var(--danger)"><i class="ti ti-lock"></i> Límite de Clientes Alcanzado (${clients.length}/${company.maxClients})</strong>
           <div style="font-size:0.82rem;color:var(--text-secondary)">El Administrador Master ha fijado un tope de ${company.maxClients} clientes para tu cuenta. Solicita un lote adicional para habilitar más accesos.</div>
         </div>
-        <button class="btn btn-sm btn-danger" id="btn-jump-buy-seats"><i class="ti ti-bolt"></i> Solicitar Más Licencias</button>
+        <button class="btn btn-sm btn-danger" id="btn-jump-buy-seats"><i class="ti ti-bolt"></i> Ver / Ampliar</button>
       </div>
     ` : ''}
 
@@ -203,6 +203,7 @@ export function renderCompanyPortalView(root) {
             <div class="search-input-wrap" style="max-width:210px"><i class="ti ti-search"></i><input type="text" class="form-control" id="comp-clients-q" placeholder="Buscar cliente..."></div>
             <button class="btn btn-sm btn-secondary" id="btn-comp-csv-tpl"><i class="ti ti-file-spreadsheet"></i> Plantilla CSV</button>
             <button class="btn btn-sm btn-secondary" id="btn-comp-bulk-csv"><i class="ti ti-upload"></i> Importar CSV Masivo</button>
+            ${atLimit ? `<button class="btn btn-sm btn-danger" id="btn-comp-ampliar"><i class="ti ti-bolt"></i> Ver / Ampliar</button>` : ''}
             <button class="btn btn-primary" id="btn-comp-new-client"><i class="ti ti-user-plus"></i> Registrar Nuevo Cliente</button>
           </div>
         </div>
@@ -228,6 +229,10 @@ export function renderCompanyPortalView(root) {
         </div>
       </div>
     `;
+
+    document.getElementById('btn-comp-ampliar')?.addEventListener('click', () => {
+      navigateTo('company-portal', { companyTab: 'quotes' });
+    });
 
     document.getElementById('comp-clients-q')?.addEventListener('input', e => {
       const q = e.target.value.toLowerCase();
@@ -275,11 +280,42 @@ export function renderCompanyPortalView(root) {
 
       const parseCSVText = (raw) => {
         const cleanRaw = String(raw || '').replace(/^\uFEFF/, '');
-        const lines = cleanRaw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (!cleanRaw.trim()) return [];
+        const headerLine = cleanRaw.split(/\r?\n/)[0] || '';
+        const delim = (headerLine.split(';').length > headerLine.split(',').length) ? ';' : ',';
+        const parsedLines = [];
+        let row = [];
+        let cell = '';
+        let inQuotes = false;
+        for (let i = 0; i < cleanRaw.length; i++) {
+          const ch = cleanRaw[i];
+          if (inQuotes) {
+            if (ch === '"') {
+              if (cleanRaw[i + 1] === '"') { cell += '"'; i++; }
+              else inQuotes = false;
+            } else {
+              cell += ch;
+            }
+          } else if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === delim) {
+            row.push(cell.trim());
+            cell = '';
+          } else if (ch === '\r' || ch === '\n') {
+            if (ch === '\r' && cleanRaw[i + 1] === '\n') i++;
+            row.push(cell.trim());
+            if (row.some(Boolean)) parsedLines.push(row);
+            row = [];
+            cell = '';
+          } else {
+            cell += ch;
+          }
+        }
+        row.push(cell.trim());
+        if (row.some(Boolean)) parsedLines.push(row);
+
         const rows = [];
-        for (const line of lines) {
-          const cols = line.split(/[;,]/).map(s => s.replace(/^\uFEFF/, '').replace(/^["']|["']$/g, '').trim());
-          if (!cols.length) continue;
+        for (const cols of parsedLines) {
           const first = (cols[0] || '').replace(/^\uFEFF/, '').toLowerCase();
           if (first === 'nombre' || first === 'nombres') continue;
           rows.push({
@@ -499,12 +535,10 @@ export function renderCompanyPortalView(root) {
     const calcQuote = () => {
       const rawVal = Number(document.getElementById('qt-qty').value);
       const qty = isNaN(rawVal) || rawVal < 1 ? 1 : Math.floor(rawVal);
-      const baseUnit = 190;
-      const factor = qty >= 50 ? 0.6 : (qty >= 10 ? 0.8 : 1);
-      const unit = baseUnit * factor;
+      const unit = company.plan === 'Corporativo Enterprise' ? 40 : (company.plan === 'Empresarial Pro' ? 45 : 50);
       const tot = unit * qty;
       document.getElementById('qt-calc-preview').innerHTML = `
-        <div style="display:flex;justify-content:space-between"><span>Tarifa por licencia (${factor < 1 ? `-${Math.round((1 - factor) * 100)}% vol.` : 'Estándar'}):</span><strong>${formatMoney(unit)}</strong></div>
+        <div style="display:flex;justify-content:space-between"><span>Tarifa corporativa (${escapeHTML(company.plan)}):</span><strong>${formatMoney(unit)} / cupo</strong></div>
         <div style="display:flex;justify-content:space-between;color:var(--primary);font-weight:900;margin-top:0.25rem"><span>Total Lote (+${qty} clientes):</span><span>${formatMoney(tot)}</span></div>
       `;
       return { qty, unit, tot };
@@ -536,7 +570,19 @@ export function renderCompanyPortalView(root) {
 
   if (appState.companyTab === 'audit') {
     body.innerHTML = `
-      <div class="form-grid-2" style="align-items:start">
+      <div style="display:flex;flex-direction:column;gap:1.25rem">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:0.85rem"><i class="ti ti-palette"></i> Personalización White-Label de Empresa</h3>
+          ${!company.habilitarWhiteLabel ? `<p style="color:var(--warning);font-weight:700">Tu plan actual (${escapeHTML(company.plan)}) no tiene habilitado el módulo White-Label. Solicítalo al Administrador Master.</p>` : `
+            <div class="form-grid-2">
+              <div class="form-group"><label>Siglas en Certificado</label><input type="text" class="form-control" id="wl-siglas" value="${escapeHTML(company.siglas)}"></div>
+              <div class="form-group"><label>Color Primario Institucional</label><input type="color" class="form-control" id="wl-color" value="${escapeHTML(company.themeColor)}" style="height:40px;padding:4px"></div>
+            </div>
+            <div class="form-group"><label>Leyenda Oficial de Acreditación (ancho completo)</label><input type="text" class="form-control" id="wl-acred" value="${escapeHTML(company.acreditacion)}"></div>
+            <button class="btn btn-primary" id="btn-wl-save"><i class="ti ti-device-floppy"></i> Guardar Identidad Corporativa</button>
+          `}
+        </div>
+
         <div class="card">
           <h3 class="card-title" style="margin-bottom:0.85rem"><i class="ti ti-certificate"></i> Certificados Emitidos al Personal (${companyCerts.length})</h3>
           <div style="display:flex;flex-direction:column;gap:0.55rem">
@@ -553,18 +599,6 @@ export function renderCompanyPortalView(root) {
               `;
             }).join('')}
           </div>
-        </div>
-
-        <div class="card">
-          <h3 class="card-title" style="margin-bottom:0.85rem"><i class="ti ti-palette"></i> Personalización White-Label de Empresa</h3>
-          ${!company.habilitarWhiteLabel ? `<p style="color:var(--warning);font-weight:700">Tu plan actual (${escapeHTML(company.plan)}) no tiene habilitado el módulo White-Label. Solicítalo al Administrador Master.</p>` : `
-            <div class="form-grid-2">
-              <div class="form-group"><label>Siglas en Certificado</label><input type="text" class="form-control" id="wl-siglas" value="${escapeHTML(company.siglas)}"></div>
-              <div class="form-group"><label>Color Primario Institucional</label><input type="color" class="form-control" id="wl-color" value="${escapeHTML(company.themeColor)}" style="height:40px;padding:4px"></div>
-            </div>
-            <div class="form-group"><label>Leyenda Oficial de Acreditación</label><input type="text" class="form-control" id="wl-acred" value="${escapeHTML(company.acreditacion)}"></div>
-            <button class="btn btn-primary" id="btn-wl-save"><i class="ti ti-device-floppy"></i> Guardar Identidad Corporativa</button>
-          `}
         </div>
       </div>
     `;
@@ -593,6 +627,7 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
   const selectedCourse = courses.find(c => c.id === appState.selectedCourseId) || courses[0] || null;
   if (selectedCourse) appState.selectedCourseId = selectedCourse.id;
   const isMaster = appState.user?.rol === 'master';
+  const isColab = appState.user?.rol === 'colaborador';
   const allowAI = hasAIAccess();
   const canEditSelected = Boolean(selectedCourse && (isMaster || selectedCourse.ownerB2B === appState.user?.b2bId));
   const companies = Object.values(appState.db?.b2b || {});
@@ -615,9 +650,9 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         </div>
         <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
           ${canEditSelected ? `<button class="btn btn-sm btn-secondary" id="btn-cb-edit-meta"><i class="ti ti-pencil"></i> Editar Datos / Precio</button>` : ''}
-          ${canEditSelected && canCreateNew ? `<button class="btn btn-sm btn-secondary" id="btn-cb-duplicate"><i class="ti ti-copy"></i> Duplicar</button>` : ''}
-          ${canEditSelected ? `<button class="btn btn-sm btn-danger" id="btn-cb-delete-course" title="Eliminar curso"><i class="ti ti-trash"></i></button>` : ''}
-          ${canCreateNew ? `<button class="btn btn-sm btn-primary" id="btn-cb-new-course"><i class="ti ti-plus"></i> Nuevo Curso ${isMaster ? 'Maestro' : 'In-House'}</button>` : ''}
+          ${canEditSelected && canCreateNew && !isColab ? `<button class="btn btn-sm btn-secondary" id="btn-cb-duplicate"><i class="ti ti-copy"></i> Duplicar</button>` : ''}
+          ${canEditSelected && !isColab ? `<button class="btn btn-sm btn-danger" id="btn-cb-delete-course" title="Eliminar curso"><i class="ti ti-trash"></i></button>` : ''}
+          ${canCreateNew && !isColab ? `<button class="btn btn-sm btn-primary" id="btn-cb-new-course"><i class="ti ti-plus"></i> Nuevo Curso ${isMaster ? 'Maestro' : 'In-House'}</button>` : ''}
         </div>
       </div>
 
@@ -804,28 +839,39 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
     const allUsers = appState.db?.users || [];
     const cohortUsers = allUsers.filter(u => appState.db?.enrollments?.[u.email]?.[selectedCourse.id] && (isMaster || u.b2bId === appState.user?.b2bId));
     const certs = Object.values(appState.db?.certificates || {});
+    const qTextMap = {};
+    (selectedCourse.modulos || []).forEach(m => {
+      (m.evaluacion?.preguntas || []).forEach(pq => {
+        if (pq?.id) qTextMap[pq.id] = pq.texto || 'Pregunta evaluada';
+      });
+    });
     const qStatsMap = {};
     const cohortRows = cohortUsers.map(u => {
       const enr = appState.db.enrollments[u.email][selectedCourse.id];
       const prog = getCourseProgress(u.email, selectedCourse);
       const cert = certs.find(c => c.email === u.email && c.cursoId === selectedCourse.id);
-      const evalEntries = Object.values(enr?.evals || {}).filter(e => typeof e?.nota === 'number');
-      const avgStudentGrade = evalEntries.length
-        ? Number((evalEntries.reduce((s, e) => s + e.nota, 0) / evalEntries.length).toFixed(1))
+      const rawEvalEntries = Object.values(enr?.evals || {});
+      const evalScores = rawEvalEntries
+        .map(e => (typeof e?.bestScore === 'number' ? e.bestScore : (typeof e?.score === 'number' ? e.score : (typeof e?.nota === 'number' ? e.nota : null))))
+        .filter(n => n !== null);
+      const avgStudentGrade = evalScores.length
+        ? Number((evalScores.reduce((s, n) => s + n, 0) / evalScores.length).toFixed(1))
         : (typeof cert?.nota === 'number' ? cert.nota : 0);
-      Object.values(enr?.evals || {}).forEach(evRec => {
+      rawEvalEntries.forEach(evRec => {
         (evRec?.lastFeedback || []).forEach(fb => {
-          const label = fb.pregunta || fb.question || fb.enunciado || 'Pregunta evaluada';
+          const label = qTextMap[fb.id] || qTextMap[fb.questionId] || fb.pregunta || fb.question || fb.enunciado || fb.texto || 'Pregunta evaluada';
           if (!qStatsMap[label]) qStatsMap[label] = { label, attempts: 0, misses: 0 };
           qStatsMap[label].attempts += 1;
-          const missed = fb.correct === false || fb.ok === false || fb.esCorrecta === false ||
+          const missed = fb.passed === false || fb.correct === false || fb.ok === false || fb.esCorrecta === false ||
             (typeof fb.score === 'number' && typeof fb.maxScore === 'number' && fb.score < fb.maxScore) ||
+            (typeof fb.score === 'number' && fb.maxScore === undefined && fb.score < 12) ||
             (typeof fb.puntaje === 'number' && fb.puntaje <= 0);
           if (missed) qStatsMap[label].misses += 1;
         });
       });
       const b2bSiglas = u.b2bId ? (appState.db?.b2b?.[u.b2bId]?.siglas || u.b2bId) : 'B2C Particular';
-      const estado = cert ? getCertValidity(cert).label : ((prog.passed || avgStudentGrade >= 12) ? 'Aprobado (Pend. Emisión)' : 'En curso');
+      const evalPassed = Boolean(prog.passed || cert || rawEvalEntries.some(e => e?.passed) || avgStudentGrade >= 12);
+      const estado = cert ? getCertValidity(cert).label : (evalPassed ? 'Aprobado (Pend. Emisión)' : 'En curso');
       return {
         nombre: `${u.nombre} ${u.apellido}`,
         email: u.email,
@@ -833,13 +879,14 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         origen: b2bSiglas,
         pct: prog.pct,
         nota: avgStudentGrade,
+        passed: evalPassed,
         estado,
         certCode: cert?.code || '-'
       };
     });
 
     const enrolledCount = cohortRows.length;
-    const approvedCount = cohortRows.filter(r => r.nota >= 12 || r.certCode !== '-').length;
+    const approvedCount = cohortRows.filter(r => r.passed).length;
     const passRate = enrolledCount ? Math.round((approvedCount / enrolledCount) * 100) : 0;
     const gradedRows = cohortRows.filter(r => r.nota > 0);
     const avgGrade = gradedRows.length ? (gradedRows.reduce((s, r) => s + r.nota, 0) / gradedRows.length).toFixed(1) : '0.0';
@@ -1345,6 +1392,13 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
         <button type="button" class="btn btn-primary" id="btn-evb-save" style="flex:1"><i class="ti ti-device-floppy"></i> Guardar Evaluación</button>
         ${mod.evaluacion ? `<button type="button" class="btn btn-danger" id="btn-evb-del"><i class="ti ti-trash"></i> Quitar Evaluación</button>` : ''}
       </div>
+      <div id="evb-del-confirm-bar" style="display:none;margin-top:0.65rem;padding:0.75rem 0.9rem;border:1px solid var(--danger);border-radius:10px;background:var(--danger-soft);justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap">
+        <span style="font-size:0.82rem;font-weight:700;color:var(--danger)">¿Eliminar permanentemente esta evaluación?</span>
+        <div style="display:flex;gap:0.45rem">
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-evb-del-cancel">Cancelar</button>
+          <button type="button" class="btn btn-sm btn-danger" id="btn-evb-del-confirm">Sí, Eliminar</button>
+        </div>
+      </div>
     `, true);
 
     const syncQuestionsFromDOM = () => {
@@ -1506,22 +1560,22 @@ export function openCourseBuilderSection(container, courses, canCreateNew, refre
     };
 
     const btnDelEv = document.getElementById('btn-evb-del');
-    if (btnDelEv) {
-      btnDelEv.onclick = async () => {
-        const ok = await confirmModal({
-          title: 'Eliminar evaluación',
-          message: `¿Eliminar permanentemente la evaluación de "${mod.titulo}"?`,
-          confirmLabel: 'Eliminar Evaluación',
-          danger: true
-        });
-        if (!ok) return;
+    const delConfirmBar = document.getElementById('evb-del-confirm-bar');
+    if (btnDelEv && delConfirmBar) {
+      btnDelEv.onclick = () => {
+        delConfirmBar.style.display = 'flex';
+      };
+      document.getElementById('btn-evb-del-cancel')?.addEventListener('click', () => {
+        delConfirmBar.style.display = 'none';
+      });
+      document.getElementById('btn-evb-del-confirm')?.addEventListener('click', async () => {
         try {
           await apiAction('course.saveEvaluation', { courseId: selectedCourse.id, moduloId: mod.id, action: 'delete' });
           closeModal();
           showToast('Evaluación eliminada.');
           refreshFn();
         } catch (_) {}
-      };
+      });
     }
   };
 

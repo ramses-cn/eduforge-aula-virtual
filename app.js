@@ -71,6 +71,14 @@ async function boot() {
     appState.view = appState.user ? getEffectiveHomeView(appState.user) : 'public-catalog';
   }
 
+  if (verifyParam || courseParam) {
+    try { history.replaceState(null, '', window.location.pathname + window.location.hash); } catch {}
+  }
+
+  if (!canAccessView(appState.view, appState.user)) {
+    appState.view = appState.user ? getEffectiveHomeView(appState.user) : 'public-catalog';
+  }
+
   document.getElementById('modal-close-x').onclick = closeModal;
   document.getElementById('modal-overlay').addEventListener('click', e => {
     if (e.target.id === 'modal-overlay') closeModal();
@@ -115,6 +123,10 @@ async function boot() {
   window.addEventListener('hashchange', () => {
     const r = parseHashToRoute();
     if (r && r.view && r.view !== appState.view) {
+      if (!canAccessView(r.view, appState.user)) {
+        syncHashFromState();
+        return;
+      }
       Object.assign(appState, r);
       renderShell();
     }
@@ -301,7 +313,9 @@ function renderTopbar() {
     'my-orders': ['Facturación Cliente', 'Historial de Pedidos'],
     'my-certificates': ['Logros & Bóveda SHA-256', 'Mis Certificados'],
     'my-profile': ['Configuración Personal', 'Mi Perfil y Documento DNI'],
-    'company-portal': ['Nivel 2 • Cuenta Empresa B2B', 'Gestión Corporativa de Personal y Licencias'],
+    'company-portal': appState.user?.rol === 'colaborador'
+      ? ['Nivel 2 • Portal Docente / Colaborador', 'Gestión de Clases, Evaluaciones y Seguimiento Académico']
+      : ['Nivel 2 • Cuenta Empresa B2B', 'Gestión Corporativa de Personal y Licencias'],
     'master-console': ['Nivel 1 • Administrador Master', 'Consola Global de Gobierno SaaS']
   };
   const [bc, tt] = titleMap[appState.view] || ['EduForge', 'Plataforma'];
@@ -375,6 +389,10 @@ function renderTopbar() {
     document.getElementById('pop-switch').onclick = () => { profilePopoverOpen = false; openAuthModal('login'); };
     document.getElementById('pop-logout').onclick = async () => {
       profilePopoverOpen = false;
+      appState.companyTab = 'overview';
+      appState.masterTab = 'dashboard';
+      appState.classroomTab = 'about';
+      appState.masterUserQuery = '';
       await apiAction('auth.logout');
       showToast('Sesión cerrada.');
       navigateTo('public-catalog');
@@ -418,8 +436,25 @@ function openCartDrawerModal() {
   document.getElementById('btn-cart-proceed').onclick = () => openCheckoutModal(null);
 }
 
+function canAccessView(view, user) {
+  const publicViews = new Set(['public-catalog', 'course-detail', 'about', 'validator']);
+  if (publicViews.has(view)) return true;
+  if (!user) return false;
+  if (view === 'my-profile') return true;
+  if (view === 'master-console') return user.rol === 'master';
+  if (view === 'company-portal') return user.rol === 'empresa' || user.rol === 'colaborador';
+  const studentViews = new Set(['student-dashboard', 'my-courses', 'classroom', 'my-orders', 'my-certificates']);
+  if (studentViews.has(view)) return user.rol === 'estudiante';
+  return false;
+}
+
 function renderViewport() {
   const root = document.getElementById('view-root');
+  if (!canAccessView(appState.view, appState.user)) {
+    const fallback = appState.user ? getEffectiveHomeView(appState.user) : 'public-catalog';
+    appState.view = fallback;
+    syncHashFromState();
+  }
   switch (appState.view) {
     case 'public-catalog': return renderPublicCatalogView(root);
     case 'course-detail': return renderCourseDetailView(root);

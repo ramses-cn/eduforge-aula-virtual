@@ -1,7 +1,7 @@
 {
   "name": "eduforge-aula-virtual-premium",
   "private": true,
-  "version": "8.0.0",
+  "version": "8.1.0",
   "description": "EduForge Enterprise V8 - Plataforma SaaS Multi-Empresa, Studio Académico, SUNAFIL/ISO & Supabase Dual-Mode",
   "type": "module",
   "scripts": {

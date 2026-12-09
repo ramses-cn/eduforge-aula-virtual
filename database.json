@@ -251,7 +251,8 @@
         "c-lean",
         "c-iso",
         "c-economia",
-        "c-iperc"
+        "c-iperc",
+        "c-1796790923117"
       ]
     },
     "ipg": {
@@ -319,6 +320,50 @@
     }
   },
   "courses": [
+    {
+      "id": "c-1796790923117",
+      "codigo": "CUR",
+      "slug": "prueba",
+      "titulo": "Prueba",
+      "descripcion": "Programa especializado.",
+      "categoria": "Seguridad",
+      "nivel": "Básico",
+      "modalidad": "En Vivo",
+      "horas": 120,
+      "precio": 199,
+      "fechaInicio": "2026-12-09",
+      "fechaFin": "2027-01-23",
+      "convocatoria": "abierta",
+      "acreditacionCIP": true,
+      "ownerB2B": "volcan",
+      "miniatura": "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&q=80&w=900",
+      "profesor": {
+        "nombre": "Carlos Alberto",
+        "apellido": "Mendoza Ríos",
+        "avatar": "CM",
+        "telefono": "+51 987 654 321",
+        "especialidad": "Especialista Senior"
+      },
+      "whatsappGroup": "",
+      "asesorUrl": "",
+      "brochure": "",
+      "modulos": [
+        {
+          "id": "mod-1796790923117",
+          "titulo": "SEMANA 01: Fundamentos del Programa",
+          "orden": 0,
+          "lecciones": [],
+          "evaluacion": null
+        },
+        {
+          "id": "mod-1796795597623",
+          "titulo": "SEMANA 02: Nuevo Módulo Técnico",
+          "orden": 1,
+          "lecciones": [],
+          "evaluacion": null
+        }
+      ]
+    },
     {
       "id": "c-ssomac",
       "codigo": "SSO",
@@ -1058,7 +1103,7 @@
       "convocatoria": "abierta",
       "acreditacionCIP": false,
       "ownerB2B": "volcan",
-      "miniatura": "https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&q=80&w=900",
+      "miniatura": "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&q=80&w=900",
       "profesor": {
         "nombre": "Ing. José",
         "apellido": "Saucedo Vergara",
@@ -1561,6 +1606,46 @@
     }
   ],
   "auditLogs": [
+    {
+      "id": "log-1796795885814-61",
+      "fecha": "09/12/2026 00:58",
+      "actor": "empresa@aesa.pe",
+      "rol": "EMPRESA",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (empresa)."
+    },
+    {
+      "id": "log-1796795563161-78",
+      "fecha": "09/12/2026 00:52",
+      "actor": "cesar.nieto.ore@gmail.com",
+      "rol": "MASTER",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (master)."
+    },
+    {
+      "id": "log-1796790923118-1",
+      "fecha": "08/12/2026 23:35",
+      "actor": "empresa@volcan.pe",
+      "rol": "EMPRESA",
+      "accion": "Gestión de Catálogo",
+      "detalle": "Guardó curso: Prueba."
+    },
+    {
+      "id": "log-1796790896572-3",
+      "fecha": "08/12/2026 23:34",
+      "actor": "empresa@volcan.pe",
+      "rol": "EMPRESA",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (empresa)."
+    },
+    {
+      "id": "log-1796790811368-63",
+      "fecha": "08/12/2026 23:33",
+      "actor": "cesar.nieto.ore@gmail.com",
+      "rol": "MASTER",
+      "accion": "Inicio de Sesión",
+      "detalle": "Acceso exitoso al portal (master)."
+    },
     {
       "id": "log-1795721649742-14",
       "fecha": "26/11/2026 14:34",

@@ -46,34 +46,37 @@ export function generateCertificatePDF(cert) {
 
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(24);
-  doc.text(cert.estudiante || '-', 148.5, 80, { align: 'center' });
+  const studentName = String(cert.estudiante || '-').trim();
+  doc.setFontSize(studentName.length > 34 ? 19 : 24);
+  const splitName = doc.splitTextToSize(studentName, 225);
+  doc.text(splitName, 148.5, 79, { align: 'center' });
 
+  const afterNameY = 79 + (splitName.length - 1) * 7.5;
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(71, 85, 105);
-  doc.text(`Documento de Identidad (DNI): ${cert.dni || '-'}`, 148.5, 88, { align: 'center' });
+  doc.text(`Documento de Identidad (DNI): ${cert.dni || '-'}`, 148.5, afterNameY + 9, { align: 'center' });
 
   doc.setFontSize(11);
-  doc.text('Por haber culminado y aprobado satisfactoriamente el programa de especialización en:', 148.5, 99, { align: 'center' });
+  doc.text('Por haber culminado y aprobado satisfactoriamente el programa de especialización en:', 148.5, afterNameY + 19, { align: 'center' });
 
   doc.setTextColor(5, 150, 105);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
+  doc.setFontSize(14.5);
   const splitCourse = doc.splitTextToSize(cert.curso || '', 225);
-  doc.text(splitCourse, 148.5, 110, { align: 'center' });
+  const courseStartY = afterNameY + 29;
+  doc.text(splitCourse, 148.5, courseStartY, { align: 'center' });
 
-  const afterCourseY = 110 + splitCourse.length * 7 + 4;
+  const afterCourseY = courseStartY + splitCourse.length * 6.5 + 3;
   doc.setTextColor(51, 65, 85);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10.5);
+  doc.setFontSize(10);
   const validitySuffix = cert.fechaVencimiento ? ` Válido hasta el ${cert.fechaVencimiento}.` : '';
-  doc.text(
+  const summaryLines = doc.splitTextToSize(
     `Con una duración curricular de ${cert.horas || 150} horas académicas, obteniendo un promedio final aprobatorio de ${cert.nota}/20. Emitido el ${cert.fecha}.${validitySuffix}`,
-    148.5,
-    afterCourseY,
-    { align: 'center' }
+    225
   );
+  doc.text(summaryLines, 148.5, afterCourseY, { align: 'center' });
 
   const hasDecano = Boolean(cert.decano);
   doc.setDrawColor(148, 163, 184);
@@ -111,19 +114,19 @@ export function generateCertificatePDF(cert) {
   }
 
   doc.setFont('courier', 'bold');
-  doc.setFontSize(7.5);
-  doc.setTextColor(6, 95, 70);
-  doc.text(`CÓDIGO DE VERIFICACIÓN: ${cert.code}`, 242, 191, { align: 'right' });
+  doc.setFontSize(7.2);
   doc.setTextColor(100, 116, 139);
-  doc.text(cert.hash || '', 19, 191, { align: 'left' });
+  doc.text(String(cert.hash || '').slice(0, 74), 19, 191, { align: 'left' });
+  doc.setTextColor(6, 95, 70);
+  doc.text(`CÓDIGO DE VERIFICACIÓN: ${cert.code}`, 276, 191, { align: 'right' });
 
   // Standard scannable QR verification matrix (right margin clear of signatures)
   const verifyUrl = `${window.location.origin}${window.location.pathname}?verify=${encodeURIComponent(cert.code || 'EDUFORGE')}`;
-  drawQRMatrix(doc, 248, 152, 24, verifyUrl);
+  drawQRMatrix(doc, 248, 150, 24, verifyUrl);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(6.5);
   doc.setTextColor(6, 95, 70);
-  doc.text('VERIFICACIÓN QR', 260, 180, { align: 'center' });
+  doc.text('VERIFICACIÓN QR', 260, 178, { align: 'center' });
 
   doc.save(`Certificado_${cert.code}.pdf`);
 }
@@ -314,20 +317,26 @@ export function generateCompanyAuditPDF(company, rows) {
   doc.setFontSize(9.5);
   doc.text(`${company.nombre} (RUC: ${company.ruc}) — Cupos: ${rows.length}/${company.maxClients} clientes`, 15, 29);
 
-  let y = 50;
-  doc.setTextColor(15, 23, 42);
-  doc.setFontSize(9);
-  doc.text('TRABAJADOR / CLIENTE', 15, y);
-  doc.text('DNI', 80, y);
-  doc.text('ÁREA', 108, y);
-  doc.text('AVANCE', 148, y);
-  doc.text('CERTIFICADOS', 170, y);
-  doc.line(15, y + 2, 195, y + 2);
-  y += 9;
+  const drawAuditTableHeader = (startY) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(9);
+    doc.text('TRABAJADOR / CLIENTE', 15, startY);
+    doc.text('DNI', 80, startY);
+    doc.text('ÁREA', 108, startY);
+    doc.text('AVANCE', 148, startY);
+    doc.text('CERTIFICADOS', 170, startY);
+    doc.line(15, startY + 2, 195, startY + 2);
+    doc.setFont('helvetica', 'normal');
+    return startY + 9;
+  };
 
-  doc.setFont('helvetica', 'normal');
+  let y = drawAuditTableHeader(50);
   rows.forEach(r => {
-    if (y > 275) { doc.addPage(); y = 20; }
+    if (y > 275) {
+      doc.addPage();
+      y = drawAuditTableHeader(22);
+    }
     doc.text(`${r.nombre} ${r.apellido}`.slice(0, 32), 15, y);
     doc.text(r.dni || '-', 80, y);
     doc.text((r.area || '-').slice(0, 20), 108, y);

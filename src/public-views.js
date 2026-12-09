@@ -37,22 +37,107 @@ function getVisibleCatalogCourses() {
 export function renderPublicCatalogView(root) {
   const courses = getVisibleCatalogCourses();
   const categories = [...new Set(courses.map(c => c.categoria))];
+  const allowCIPBadge = !appState.user?.b2b || appState.user.b2b.habilitarCertificadosCIP !== false;
+
+  const computeFiltered = () => {
+    const f = appState.filters;
+    return courses.filter(c => {
+      if (f.q && !(`${c.titulo} ${c.descripcion} ${c.categoria}`.toLowerCase().includes(f.q.toLowerCase()))) return false;
+      if (f.categoria !== 'ALL' && c.categoria !== f.categoria) return false;
+      if (f.nivel !== 'ALL' && c.nivel !== f.nivel) return false;
+      if (f.modalidad !== 'ALL' && c.modalidad !== f.modalidad) return false;
+      if (f.precio === 'FREE' && Number(c.precio) > 0) return false;
+      if (f.precio === 'PAID' && Number(c.precio) === 0) return false;
+      return true;
+    }).sort((a, b) => {
+      if (f.sort === 'price-asc') return Number(a.precio) - Number(b.precio);
+      if (f.sort === 'hours-desc') return (b.horas || 0) - (a.horas || 0);
+      return 0;
+    });
+  };
+
+  const renderGridPart = (filteredList) => {
+    if (filteredList.length === 0) {
+      return `
+        <div class="empty-state">
+          <i class="ti ti-search-off" style="font-size:2.4rem;color:var(--text-muted)"></i>
+          <h3 style="font-size:1.05rem;font-weight:800;color:var(--text-main);margin:0.5rem 0 0.25rem">No encontramos programas con esos filtros</h3>
+          <p style="font-size:0.84rem;margin-bottom:1rem">Prueba con otra palabra clave o restablece todos los filtros activos.</p>
+          <button class="btn btn-primary btn-sm" id="btn-cat-empty-reset"><i class="ti ti-refresh"></i> Mostrar todos los programas</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="courses-grid">
+        ${filteredList.map(c => {
+          const priceObj = getEffectiveCoursePrice(c);
+          const prog = appState.user ? getCourseProgress(appState.user.email, c) : { enrolled: false };
+          const profNom = escapeHTML(c.profesor?.nombre || 'Docente');
+          const profApe = escapeHTML(c.profesor?.apellido || '');
+          const safeThumb = sanitizeUrl(c.miniatura);
+          return `
+            <article class="course-card">
+              <div class="course-thumb" style="${safeThumb ? `background-image:url('${escapeHTML(safeThumb)}');` : ''}cursor:pointer" data-open-detail="${escapeHTML(c.id)}">
+                <div style="position:absolute;top:0.75rem;left:0.75rem;display:flex;gap:0.4rem">
+                  <span class="badge-pill ${c.modalidad === 'En Vivo' ? 'badge-live' : 'badge-async'}">${c.modalidad === 'En Vivo' ? '● Vivo' : escapeHTML(c.modalidad)}</span>
+                  ${c.ownerB2B ? `<span class="badge-pill" style="background:#0f172a;color:#fff">In-House</span>` : ''}
+                </div>
+                <div style="position:absolute;top:0.75rem;right:0.75rem">
+                  <span class="badge-pill badge-level">${escapeHTML(c.nivel)}</span>
+                </div>
+              </div>
+
+              <div class="course-card-body">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;flex-wrap:wrap">
+                  <span class="course-cat-tag">${escapeHTML(c.categoria)}</span>
+                  <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap">
+                    ${(() => { const rt = getCourseRatingStats(c.id); return rt.count > 0 ? `<span class="badge-pill badge-warn"><i class="ti ti-star-filled"></i> ${rt.avg} (${rt.count})</span>` : ''; })()}
+                    ${c.acreditacionCIP && allowCIPBadge ? `<span class="badge-pill badge-cip"><i class="ti ti-award"></i> Convenio CIP</span>` : ''}
+                  </div>
+                </div>
+
+                <h3 class="course-card-title" data-open-detail="${escapeHTML(c.id)}">${escapeHTML(c.titulo)}</h3>
+
+                <div class="course-card-meta">
+                  <span><i class="ti ti-user-check"></i> ${profNom} ${profApe}</span>
+                </div>
+                <div class="course-card-meta">
+                  <span><i class="ti ti-calendar-event"></i> ${escapeHTML(c.fechaInicio)}</span>
+                  <span><i class="ti ti-clock"></i> ${c.horas || 120} horas</span>
+                </div>
+
+                <div class="course-card-footer">
+                  <div>
+                    ${priceObj.disc > 0 && !priceObj.isB2BIncluded && priceObj.base > 0
+                      ? `<div style="font-size:0.72rem;text-decoration:line-through;color:var(--text-muted)">${formatMoney(priceObj.base)}</div>`
+                      : ''}
+                    <span class="price-tag">${priceObj.label}</span>
+                  </div>
+                  <div style="display:flex;gap:0.4rem">
+                    ${prog.enrolled
+                      ? `<button class="btn btn-sm btn-primary" data-enter-course="${escapeHTML(c.id)}"><i class="ti ti-player-play"></i> Ir al Aula</button>`
+                      : c.convocatoria === 'cerrada'
+                        ? `
+                          <button class="btn btn-sm btn-secondary" data-open-detail="${escapeHTML(c.id)}">Ver Detalle</button>
+                          <button class="btn btn-sm btn-secondary" disabled title="Convocatoria cerrada"><i class="ti ti-lock"></i> Cerrada</button>
+                        `
+                        : `
+                          <button class="btn btn-sm btn-secondary" data-open-detail="${escapeHTML(c.id)}">Ver Detalle</button>
+                          <button class="btn btn-sm btn-primary" data-buy-now="${escapeHTML(c.id)}"><i class="ti ti-shopping-cart-plus"></i> Matricularme</button>
+                        `
+                    }
+                  </div>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    `;
+  };
+
   const f = appState.filters;
-
-  const filtered = courses.filter(c => {
-    if (f.q && !(`${c.titulo} ${c.descripcion} ${c.categoria}`.toLowerCase().includes(f.q.toLowerCase()))) return false;
-    if (f.categoria !== 'ALL' && c.categoria !== f.categoria) return false;
-    if (f.nivel !== 'ALL' && c.nivel !== f.nivel) return false;
-    if (f.modalidad !== 'ALL' && c.modalidad !== f.modalidad) return false;
-    if (f.precio === 'FREE' && Number(c.precio) > 0) return false;
-    if (f.precio === 'PAID' && Number(c.precio) === 0) return false;
-    return true;
-  }).sort((a, b) => {
-    if (f.sort === 'price-asc') return Number(a.precio) - Number(b.precio);
-    if (f.sort === 'hours-desc') return (b.horas || 0) - (a.horas || 0);
-    return 0;
-  });
-
+  const filtered = computeFiltered();
   const hasActiveFilters = Boolean(
     f.q || f.categoria !== 'ALL' || f.nivel !== 'ALL' || f.modalidad !== 'ALL' || f.precio !== 'ALL' || f.sort !== 'recent'
   );
@@ -79,134 +164,99 @@ export function renderPublicCatalogView(root) {
     <div class="filter-bar">
       <div class="search-input-wrap">
         <i class="ti ti-search"></i>
-        <input type="text" class="form-control" id="cat-search-q" placeholder="Buscar por título, norma ISO, IPERC o descripción..." value="${escapeHTML(f.q)}">
+        <input type="text" class="form-control" id="cat-search-q" placeholder="Buscar por título, norma ISO, IPERC..." value="${escapeHTML(f.q)}">
       </div>
-      <select class="form-control" id="cat-f-categoria" style="flex:1 1 180px;min-width:165px;width:auto">
-        <option value="ALL">Todas las Categorías</option>
+      <select class="form-control filter-select" id="cat-f-categoria">
+        <option value="ALL">Categorías</option>
         ${categories.map(cat => `<option value="${escapeHTML(cat)}" ${f.categoria === cat ? 'selected' : ''}>${escapeHTML(cat)}</option>`).join('')}
       </select>
-      <select class="form-control" id="cat-f-nivel" style="flex:1 1 135px;min-width:120px;width:auto">
-        <option value="ALL">Todos los Niveles</option>
+      <select class="form-control filter-select" id="cat-f-nivel">
+        <option value="ALL">Niveles</option>
         ${['Básico', 'Intermedio', 'Especialización'].map(niv => `<option value="${niv}" ${f.nivel === niv ? 'selected' : ''}>${niv}</option>`).join('')}
       </select>
-      <select class="form-control" id="cat-f-precio" style="flex:1 1 120px;min-width:110px;width:auto">
-        <option value="ALL" ${f.precio === 'ALL' ? 'selected' : ''}>Tipo / Precio</option>
+      <select class="form-control filter-select" id="cat-f-precio">
+        <option value="ALL" ${f.precio === 'ALL' ? 'selected' : ''}>Precio</option>
         <option value="FREE" ${f.precio === 'FREE' ? 'selected' : ''}>Gratis</option>
         <option value="PAID" ${f.precio === 'PAID' ? 'selected' : ''}>De Pago</option>
       </select>
-      <select class="form-control" id="cat-f-modalidad" style="flex:1 1 140px;min-width:125px;width:auto">
-        <option value="ALL">Cualquier Modalidad</option>
+      <select class="form-control filter-select" id="cat-f-modalidad">
+        <option value="ALL">Modalidad</option>
         ${['En Vivo', 'Asíncrono', 'Híbrido'].map(m => `<option value="${m}" ${f.modalidad === m ? 'selected' : ''}>${m}</option>`).join('')}
       </select>
-      <select class="form-control" id="cat-f-sort" style="flex:1 1 145px;min-width:130px;width:auto">
-        <option value="recent" ${f.sort === 'recent' ? 'selected' : ''}>Recientes primero</option>
+      <select class="form-control filter-select" id="cat-f-sort">
+        <option value="recent" ${f.sort === 'recent' ? 'selected' : ''}>Recientes</option>
         <option value="price-asc" ${f.sort === 'price-asc' ? 'selected' : ''}>Menor precio</option>
-        <option value="hours-desc" ${f.sort === 'hours-desc' ? 'selected' : ''}>Mayor carga horaria</option>
+        <option value="hours-desc" ${f.sort === 'hours-desc' ? 'selected' : ''}>Mayor carga</option>
       </select>
     </div>
 
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.65rem;flex-wrap:wrap;margin-bottom:0.9rem;font-size:0.8rem;color:var(--text-muted);font-weight:700">
+    <div id="cat-results-meta" style="display:flex;justify-content:space-between;align-items:center;gap:0.65rem;flex-wrap:wrap;margin-bottom:0.9rem;font-size:0.8rem;color:var(--text-muted);font-weight:700">
       <span>Mostrando ${filtered.length} programa(s) disponible(s)</span>
       ${hasActiveFilters ? `<button class="btn btn-sm btn-ghost" id="btn-cat-reset"><i class="ti ti-rotate-2"></i> Limpiar filtros</button>` : ''}
     </div>
 
-    ${filtered.length === 0 ? `
-      <div class="empty-state">
-        <i class="ti ti-search-off" style="font-size:2.4rem;color:var(--text-muted)"></i>
-        <h3 style="font-size:1.05rem;font-weight:800;color:var(--text-main);margin:0.5rem 0 0.25rem">No encontramos programas con esos filtros</h3>
-        <p style="font-size:0.84rem;margin-bottom:1rem">Prueba con otra palabra clave o restablece todos los filtros activos.</p>
-        <button class="btn btn-primary btn-sm" id="btn-cat-empty-reset"><i class="ti ti-refresh"></i> Mostrar todos los programas</button>
-      </div>
-    ` : `
-    <div class="courses-grid">
-      ${filtered.map(c => {
-        const priceObj = getEffectiveCoursePrice(c);
-        const prog = appState.user ? getCourseProgress(appState.user.email, c) : { enrolled: false };
-        const profNom = escapeHTML(c.profesor?.nombre || 'Docente');
-        const profApe = escapeHTML(c.profesor?.apellido || '');
-        const safeThumb = sanitizeUrl(c.miniatura);
-        return `
-          <article class="course-card">
-            <div class="course-thumb" style="${safeThumb ? `background-image:url('${escapeHTML(safeThumb)}');` : ''}cursor:pointer" data-open-detail="${escapeHTML(c.id)}">
-              <div style="position:absolute;top:0.75rem;left:0.75rem;display:flex;gap:0.4rem">
-                <span class="badge-pill ${c.modalidad === 'En Vivo' ? 'badge-live' : 'badge-async'}">${c.modalidad === 'En Vivo' ? '● Vivo' : escapeHTML(c.modalidad)}</span>
-                ${c.ownerB2B ? `<span class="badge-pill" style="background:#0f172a;color:#fff">In-House</span>` : ''}
-              </div>
-              <div style="position:absolute;top:0.75rem;right:0.75rem">
-                <span class="badge-pill badge-level">${escapeHTML(c.nivel)}</span>
-              </div>
-            </div>
-
-            <div class="course-card-body">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;flex-wrap:wrap">
-                <span class="course-cat-tag">${escapeHTML(c.categoria)}</span>
-                <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap">
-                  ${(() => { const rt = getCourseRatingStats(c.id); return rt.count > 0 ? `<span class="badge-pill badge-warn"><i class="ti ti-star-filled"></i> ${rt.avg} (${rt.count})</span>` : ''; })()}
-                  ${c.acreditacionCIP ? `<span class="badge-pill badge-cip"><i class="ti ti-award"></i> Convenio CIP</span>` : ''}
-                </div>
-              </div>
-
-              <h3 class="course-card-title" data-open-detail="${escapeHTML(c.id)}">${escapeHTML(c.titulo)}</h3>
-
-              <div class="course-card-meta">
-                <span><i class="ti ti-user-check"></i> ${profNom} ${profApe}</span>
-              </div>
-              <div class="course-card-meta">
-                <span><i class="ti ti-calendar-event"></i> ${escapeHTML(c.fechaInicio)}</span>
-                <span><i class="ti ti-clock"></i> ${c.horas || 120} horas</span>
-              </div>
-
-              <div class="course-card-footer">
-                <div>
-                  ${priceObj.disc > 0 && !priceObj.isB2BIncluded && priceObj.base > 0
-                    ? `<div style="font-size:0.72rem;text-decoration:line-through;color:var(--text-muted)">${formatMoney(priceObj.base)}</div>`
-                    : ''}
-                  <span class="price-tag">${priceObj.label}</span>
-                </div>
-                <div style="display:flex;gap:0.4rem">
-                  ${prog.enrolled
-                    ? `<button class="btn btn-sm btn-primary" data-enter-course="${escapeHTML(c.id)}"><i class="ti ti-player-play"></i> Ir al Aula</button>`
-                    : c.convocatoria === 'cerrada'
-                      ? `
-                        <button class="btn btn-sm btn-secondary" data-open-detail="${escapeHTML(c.id)}">Ver Detalle</button>
-                        <button class="btn btn-sm btn-secondary" disabled title="Convocatoria cerrada"><i class="ti ti-lock"></i> Cerrada</button>
-                      `
-                      : `
-                        <button class="btn btn-sm btn-secondary" data-open-detail="${escapeHTML(c.id)}">Ver Detalle</button>
-                        <button class="btn btn-sm btn-primary" data-buy-now="${escapeHTML(c.id)}"><i class="ti ti-shopping-cart-plus"></i> Matricularme</button>
-                      `
-                  }
-                </div>
-              </div>
-            </div>
-          </article>
-        `;
-      }).join('')}
-    </div>`}
+    <div id="cat-results-wrap">${renderGridPart(filtered)}</div>
   `;
 
   const resetAllFilters = () => {
     appState.filters = { q: '', categoria: 'ALL', nivel: 'ALL', modalidad: 'ALL', precio: 'ALL', sort: 'recent' };
     renderPublicCatalogView(root);
   };
+
+  const bindResultActions = () => {
+    document.getElementById('btn-cat-reset')?.addEventListener('click', resetAllFilters);
+    document.getElementById('btn-cat-empty-reset')?.addEventListener('click', resetAllFilters);
+    root.querySelectorAll('[data-open-detail]').forEach(el => {
+      el.addEventListener('click', () => navigateTo('course-detail', { selectedCourseId: el.getAttribute('data-open-detail') }));
+    });
+    root.querySelectorAll('[data-enter-course]').forEach(el => {
+      el.addEventListener('click', () => {
+        const cid = el.getAttribute('data-enter-course');
+        const course = appState.db.courses.find(x => x.id === cid);
+        const firstLec = course?.modulos?.[0]?.lecciones?.[0]?.id || null;
+        navigateTo('classroom', { selectedCourseId: cid, activeLessonId: firstLec, classroomTab: 'about' });
+      });
+    });
+    root.querySelectorAll('[data-buy-now]').forEach(el => {
+      el.addEventListener('click', () => {
+        const cid = el.getAttribute('data-buy-now');
+        if (!appState.user) {
+          addToCart(cid);
+          openAuthModal('login', 'Inicia sesión o regístrate en 15 segundos para completar tu matrícula.');
+        } else {
+          openCheckoutModal([cid]);
+        }
+      });
+    });
+  };
+
+  const refreshGridOnly = () => {
+    const flt = appState.filters;
+    const list = computeFiltered();
+    const activeF = Boolean(
+      flt.q || flt.categoria !== 'ALL' || flt.nivel !== 'ALL' || flt.modalidad !== 'ALL' || flt.precio !== 'ALL' || flt.sort !== 'recent'
+    );
+    const meta = document.getElementById('cat-results-meta');
+    const wrap = document.getElementById('cat-results-wrap');
+    if (meta) {
+      meta.innerHTML = `
+        <span>Mostrando ${list.length} programa(s) disponible(s)</span>
+        ${activeF ? `<button class="btn btn-sm btn-ghost" id="btn-cat-reset"><i class="ti ti-rotate-2"></i> Limpiar filtros</button>` : ''}
+      `;
+    }
+    if (wrap) wrap.innerHTML = renderGridPart(list);
+    bindResultActions();
+  };
+
   document.getElementById('btn-hero-b2b')?.addEventListener('click', () => navigateTo('about'));
   document.getElementById('btn-hero-validator')?.addEventListener('click', () => navigateTo('validator'));
-  const btnReset = document.getElementById('btn-cat-reset');
-  if (btnReset) btnReset.onclick = resetAllFilters;
-  const btnEmptyReset = document.getElementById('btn-cat-empty-reset');
-  if (btnEmptyReset) btnEmptyReset.onclick = resetAllFilters;
 
   const bindFilter = (id, key) => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => {
       appState.filters[key] = el.value;
-      renderPublicCatalogView(root);
-      if (id === 'cat-search-q') {
-        const inputAgain = document.getElementById('cat-search-q');
-        inputAgain.focus();
-        inputAgain.setSelectionRange(inputAgain.value.length, inputAgain.value.length);
-      }
+      refreshGridOnly();
     });
   };
   bindFilter('cat-search-q', 'q');
@@ -216,28 +266,7 @@ export function renderPublicCatalogView(root) {
   bindFilter('cat-f-modalidad', 'modalidad');
   bindFilter('cat-f-sort', 'sort');
 
-  root.querySelectorAll('[data-open-detail]').forEach(el => {
-    el.addEventListener('click', () => navigateTo('course-detail', { selectedCourseId: el.getAttribute('data-open-detail') }));
-  });
-  root.querySelectorAll('[data-enter-course]').forEach(el => {
-    el.addEventListener('click', () => {
-      const cid = el.getAttribute('data-enter-course');
-      const course = appState.db.courses.find(x => x.id === cid);
-      const firstLec = course?.modulos?.[0]?.lecciones?.[0]?.id || null;
-      navigateTo('classroom', { selectedCourseId: cid, activeLessonId: firstLec, classroomTab: 'about' });
-    });
-  });
-  root.querySelectorAll('[data-buy-now]').forEach(el => {
-    el.addEventListener('click', () => {
-      const cid = el.getAttribute('data-buy-now');
-      if (!appState.user) {
-        addToCart(cid);
-        openAuthModal('login', 'Inicia sesión o regístrate en 15 segundos para completar tu matrícula.');
-      } else {
-        openCheckoutModal([cid]);
-      }
-    });
-  });
+  bindResultActions();
 }
 
 export function renderCourseDetailView(root) {
@@ -269,7 +298,7 @@ export function renderCourseDetailView(root) {
             <span class="badge-pill" style="${course.convocatoria === 'cerrada' ? 'background:rgba(239,68,68,0.28);color:#fecaca' : 'background:rgba(16,185,129,0.28);color:#a7f3d0'}">● ${course.convocatoria === 'cerrada' ? 'INSCRIPCIONES CERRADAS' : 'Convocatoria ABIERTA'}</span>
             <span class="badge-pill" style="background:rgba(255,255,255,0.14);color:#fff">${escapeHTML(course.modalidad)}</span>
             ${(() => { const rt = getCourseRatingStats(course.id); return rt.count > 0 ? `<span class="badge-pill" style="background:rgba(250,204,21,0.22);color:#fef08a"><i class="ti ti-star-filled"></i> ${rt.avg} (${rt.count})</span>` : ''; })()}
-            ${course.acreditacionCIP ? `<span class="badge-pill" style="background:#dc2626;color:#fff">Acreditación CIP</span>` : ''}
+            ${course.acreditacionCIP && (!appState.user?.b2b || appState.user.b2b.habilitarCertificadosCIP !== false) ? `<span class="badge-pill" style="background:#dc2626;color:#fff">Acreditación CIP</span>` : ''}
           </div>
           <h2 style="font-size:1.75rem;font-weight:900;line-height:1.22;margin-bottom:1rem">${escapeHTML(course.titulo)}</h2>
 
@@ -773,6 +802,10 @@ export function openAuthModal(initialMode = 'login', notice = '') {
 }
 
 export function routeAfterLogin(user) {
+  appState.companyTab = 'overview';
+  appState.masterTab = 'dashboard';
+  appState.classroomTab = 'about';
+  appState.masterUserQuery = '';
   if (appState.cart.length > 0 && user.rol === 'estudiante') {
     navigateTo('student-dashboard');
     openCheckoutModal(null);
@@ -815,8 +848,15 @@ export function openCheckoutModal(courseIds = null) {
       return s + (p.isB2BIncluded ? 0 : Number(c.precio) || 0);
     }, 0);
 
-    const totalDiscPct = Math.min(100, cyberDisc + (appliedCoupon ? appliedCoupon.value : 0));
-    const finalTotalPEN = baseSumPEN * (1 - totalDiscPct / 100);
+    let afterCyberPEN = items.reduce((s, c) => {
+      const p = getEffectiveCoursePrice(c);
+      return s + (p.isB2BIncluded ? 0 : (Number(c.precio) || 0) * (1 - cyberDisc / 100));
+    }, 0);
+    let finalTotalPEN = afterCyberPEN;
+    if (appliedCoupon && afterCyberPEN > 0) {
+      if (appliedCoupon.type === 'fixed') finalTotalPEN = Math.max(0, afterCyberPEN - (Number(appliedCoupon.value) || 0));
+      else finalTotalPEN = afterCyberPEN * (1 - (Number(appliedCoupon.value) || 0) / 100);
+    }
     const subtotalPEN = settings.enableTax && finalTotalPEN > 0 ? finalTotalPEN / (1 + settings.taxRate / 100) : finalTotalPEN;
     const igvPEN = finalTotalPEN - subtotalPEN;
 
@@ -846,7 +886,7 @@ export function openCheckoutModal(courseIds = null) {
 
       <div style="background:var(--bg-page);border:1px solid var(--border);padding:0.95rem;border-radius:10px;margin-bottom:1rem;font-size:0.84rem;display:flex;flex-direction:column;gap:0.35rem">
         <div style="display:flex;justify-content:space-between"><span>Importe Lista:</span><span>${formatMoney(baseSumPEN)}</span></div>
-        ${totalDiscPct > 0 ? `<div style="display:flex;justify-content:space-between;color:var(--danger);font-weight:700"><span>Descuento Total (${totalDiscPct}%):</span><span>- ${formatMoney(baseSumPEN - finalTotalPEN)}</span></div>` : ''}
+        ${(baseSumPEN - finalTotalPEN) > 0.009 ? `<div style="display:flex;justify-content:space-between;color:var(--danger);font-weight:700"><span>Descuentos aplicados${appliedCoupon ? ` (${appliedCoupon.code})` : ''}:</span><span>- ${formatMoney(baseSumPEN - finalTotalPEN)}</span></div>` : ''}
         ${settings.enableTax ? `
           <div style="display:flex;justify-content:space-between;color:var(--text-muted)"><span>Subtotal Neto:</span><span>${formatMoney(subtotalPEN)}</span></div>
           <div style="display:flex;justify-content:space-between;color:var(--text-muted)"><span>IGV (${settings.taxRate}%):</span><span>${formatMoney(igvPEN)}</span></div>
@@ -880,7 +920,8 @@ export function openCheckoutModal(courseIds = null) {
         const r = await fetch(`/api/coupons/validate?code=${encodeURIComponent(code)}`);
         if (r.ok) {
           appliedCoupon = await r.json();
-          showToast(`Cupón ${appliedCoupon.code} (-${appliedCoupon.value}%) aplicado.`);
+          const labelDesc = appliedCoupon.type === 'fixed' ? `-${formatMoney(appliedCoupon.value)}` : `-${appliedCoupon.value}%`;
+          showToast(`Cupón ${appliedCoupon.code} (${labelDesc}) aplicado.`);
           renderCheckout();
         } else {
           const err = await r.json().catch(() => ({}));

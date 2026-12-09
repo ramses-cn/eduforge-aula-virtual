@@ -42,7 +42,8 @@ export const appState = {
   },
   orderFilter: 'ALL',
   certQuery: '',
-  myCertQuery: ''
+  myCertQuery: '',
+  masterUserQuery: ''
 };
 
 function loadSafeCart() {
@@ -157,9 +158,9 @@ export function syncHashFromState() {
     if (appState.view === 'classroom' || appState.view === 'course-detail') {
       if (appState.selectedCourseId) parts.push(encodeURIComponent(appState.selectedCourseId));
       if (appState.view === 'classroom' && appState.activeLessonId) parts.push(encodeURIComponent(appState.activeLessonId));
-    } else if (appState.view === 'master' && appState.masterTab) {
+    } else if (appState.view === 'master-console' && appState.masterTab) {
       parts.push(encodeURIComponent(appState.masterTab));
-    } else if (appState.view === 'company' && appState.companyTab) {
+    } else if (appState.view === 'company-portal' && appState.companyTab) {
       parts.push(encodeURIComponent(appState.companyTab));
     }
     const nextHash = `#/${parts.join('/')}`;
@@ -176,13 +177,19 @@ export function parseHashToRoute() {
     const segs = h.split('/').filter(Boolean).map(s => decodeURIComponent(s));
     if (!segs.length) return null;
     const [view, a, b] = segs;
+    const validViews = new Set([
+      'public-catalog', 'course-detail', 'about', 'validator',
+      'student-dashboard', 'my-courses', 'classroom', 'my-orders', 'my-certificates', 'my-profile',
+      'company-portal', 'master-console'
+    ]);
+    if (!validViews.has(view)) return null;
     const res = { view };
     if (view === 'classroom' || view === 'course-detail') {
       if (a) res.selectedCourseId = a;
       if (view === 'classroom' && b) res.activeLessonId = b;
-    } else if (view === 'master' && a) {
+    } else if (view === 'master-console' && a) {
       res.masterTab = a;
-    } else if (view === 'company' && a) {
+    } else if (view === 'company-portal' && a) {
       res.companyTab = a;
     }
     return res;
@@ -299,6 +306,13 @@ export function getCourseRatingStats(courseId) {
   if (list.length === 0) return { avg: 0, count: 0, reviews: [] };
   const sum = list.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
   return { avg: Number((sum / list.length).toFixed(1)), count: list.length, reviews: list };
+}
+
+export function formatHumanDate(iso) {
+  if (!iso) return 'Reciente';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return escapeHTML(String(iso));
+  return d.toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function getCertValidity(cert) {

@@ -62,7 +62,7 @@ export function renderMasterConsoleView(root) {
   const btnBroadcast = document.getElementById('btn-master-broadcast');
   if (btnBroadcast) btnBroadcast.onclick = () => {
     openModal(`
-      <h3 style="font-size:1.18rem;font-weight:900;margin-bottom:0.85rem"><i class="ti ti-speakerphone"></i> Publicar Comunicado Oficial en Toda la Plataforma</h3>
+      <h3 style="font-size:1.18rem;font-weight:900;margin-bottom:0.85rem;padding-right:2.25rem"><i class="ti ti-speakerphone"></i> Publicar Comunicado Oficial en Toda la Plataforma</h3>
       <div class="form-group"><label>Título del Comunicado *</label><input type="text" class="form-control" id="ann-title" placeholder="Ej: Nuevas Acreditaciones ISO 2027 Disponibles"></div>
       <div class="form-group"><label>Mensaje Detallado *</label><textarea class="form-control" id="ann-msg" rows="3" placeholder="Escribe el anuncio para empresas y clientes..."></textarea></div>
       <button class="btn btn-primary" id="btn-ann-send" style="width:100%">Publicar Ahora</button>
@@ -370,15 +370,15 @@ export function renderMasterConsoleView(root) {
     body.innerHTML = `
       <div class="form-grid-3">
         ${db.plans.map(p => `
-          <div class="card">
+          <div class="card" style="display:flex;flex-direction:column">
             <h3 style="font-size:1.15rem;font-weight:900;margin-bottom:0.75rem">${escapeHTML(p.nombre)}</h3>
             <div class="form-group"><label>Tarifa Mensual (${escapeHTML(db.settings.currency)})</label><input type="number" class="form-control" id="pl-price-${escapeHTML(p.id)}" value="${p.precioMensual}"></div>
             <div class="form-group"><label>Cupos de Clientes Incluidos</label><input type="number" class="form-control" id="pl-cli-${escapeHTML(p.id)}" value="${p.maxClientsDefault}"></div>
-            <div class="form-grid-2">
-              <div class="form-group"><label>Máx. Instructores</label><input type="number" class="form-control" id="pl-stf-${escapeHTML(p.id)}" value="${p.maxStaffDefault}"></div>
-              <div class="form-group"><label>Comisión B2C (%)</label><input type="number" class="form-control" id="pl-com-${escapeHTML(p.id)}" value="${p.commissionPct}"></div>
+            <div class="form-grid-2" style="margin-bottom:1rem">
+              <div class="form-group" style="margin-bottom:0"><label>Máx. Instructores</label><input type="number" class="form-control" id="pl-stf-${escapeHTML(p.id)}" value="${p.maxStaffDefault}"></div>
+              <div class="form-group" style="margin-bottom:0"><label>Comisión B2C (%)</label><input type="number" class="form-control" id="pl-com-${escapeHTML(p.id)}" value="${p.commissionPct}"></div>
             </div>
-            <button class="btn btn-primary btn-sm" data-save-plan="${escapeHTML(p.id)}" style="width:100%"><i class="ti ti-device-floppy"></i> Actualizar Plan</button>
+            <button class="btn btn-primary btn-sm" data-save-plan="${escapeHTML(p.id)}" style="width:100%;margin-top:auto"><i class="ti ti-device-floppy"></i> Actualizar Plan</button>
           </div>
         `).join('')}
       </div>
@@ -436,10 +436,10 @@ export function renderMasterConsoleView(root) {
           <div class="card-header">
             <h3 class="card-title"><i class="ti ti-ticket"></i> Cupones de Descuento</h3>
           </div>
-          <div style="display:flex;gap:0.45rem;margin-bottom:0.85rem">
-            <input type="text" class="form-control" id="cp-code" placeholder="CÓDIGO (Ej: MASTER40)" style="text-transform:uppercase">
-            <input type="number" class="form-control" id="cp-val" placeholder="%" min="1" max="100" value="30" style="width:90px">
-            <button class="btn btn-primary" id="btn-cp-add">+ Crear</button>
+          <div style="display:flex;gap:0.45rem;margin-bottom:0.85rem;flex-wrap:wrap">
+            <input type="text" class="form-control" id="cp-code" placeholder="CÓDIGO (Ej: MASTER40)" style="text-transform:uppercase;flex:1 1 155px;min-width:140px">
+            <input type="number" class="form-control" id="cp-val" placeholder="%" min="1" max="100" value="30" style="width:76px;flex-shrink:0">
+            <button class="btn btn-primary" id="btn-cp-add" style="flex-shrink:0">+ Crear</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:0.45rem">
             ${(db.coupons || []).map(cp => `
@@ -478,7 +478,7 @@ export function renderMasterConsoleView(root) {
           </div>
           <div class="form-group"><label>API Key (Opcional si usas Motor Experto)</label>
             <div style="position:relative">
-              <input type="password" class="form-control" id="llm-key" value="${escapeHTML(llm.apiKey || '')}" placeholder="Solo requerido para proveedores Live">
+              <input type="password" class="form-control" id="llm-key" value="${escapeHTML(llm.apiKey || '')}" placeholder="Solo requerido para proveedores Live" style="padding-right:2.4rem">
               <button type="button" id="btn-llm-eye" aria-label="Mostrar API Key" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--text-muted);cursor:pointer"><i class="ti ti-eye"></i></button>
             </div>
           </div>
@@ -617,19 +617,19 @@ export function renderMasterConsoleView(root) {
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Código</th><th>Empresa</th><th>Detalle</th><th>Licencias</th><th>Total</th><th>Estado</th><th>Acciones Master</th></tr></thead>
+            <thead><tr><th>Código</th><th>Empresa</th><th>Detalle</th><th>Cupos</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
             <tbody>
-              ${quotes.map(q => `
+              ${quotes.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:1.5rem">Sin solicitudes de ampliación de licencias.</td></tr>` : quotes.map(q => `
                 <tr>
                   <td><strong>${escapeHTML(q.id)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">${escapeHTML(q.fecha)}</div></td>
-                  <td><strong>${escapeHTML(q.empresa)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">${escapeHTML(q.contacto)}</div></td>
-                  <td>${escapeHTML(q.curso)}</td>
-                  <td><span class="badge-pill badge-info">+${q.licencias} clientes</span></td>
-                  <td><strong>${formatMoney(q.total)}</strong></td>
+                  <td><strong>${escapeHTML(q.empresa)}</strong><div style="font-size:0.72rem;color:var(--text-muted);word-break:break-all">${escapeHTML(q.contacto)}</div></td>
+                  <td style="max-width:220px">${escapeHTML(q.curso)}</td>
+                  <td><span class="badge-pill badge-info" style="white-space:nowrap">+${q.licencias}</span></td>
+                  <td style="white-space:nowrap"><strong>${formatMoney(q.total)}</strong></td>
                   <td><span class="badge-pill ${q.estado === 'aprobada' ? 'badge-ok' : 'badge-warn'}">${escapeHTML((q.estado || 'pendiente').toUpperCase())}</span></td>
                   <td>
-                    <div style="display:flex;gap:0.4rem;align-items:center">
-                      ${q.estado === 'pendiente' ? `<button class="btn btn-sm btn-primary" data-m-app-q="${escapeHTML(q.id)}"><i class="ti ti-check"></i> Aprobar y Sumar +${q.licencias} Cupos</button>` : ''}
+                    <div style="display:flex;gap:0.35rem;align-items:center;white-space:nowrap">
+                      ${q.estado === 'pendiente' ? `<button class="btn btn-sm btn-primary" data-m-app-q="${escapeHTML(q.id)}"><i class="ti ti-check"></i> Aprobar +${q.licencias}</button>` : ''}
                       <button class="btn-icon" data-m-dl-q="${escapeHTML(q.id)}" title="Propuesta PDF"><i class="ti ti-file-download"></i></button>
                     </div>
                   </td>
@@ -766,32 +766,40 @@ export function renderMasterConsoleView(root) {
           </div>
           <div class="search-input-wrap" style="max-width:260px">
             <i class="ti ti-search"></i>
-            <input type="text" class="form-control" id="m-users-q" placeholder="Filtrar usuario o correo...">
+            <input type="text" class="form-control" id="m-users-q" placeholder="Filtrar usuario o correo..." value="${escapeHTML(appState.masterUserQuery || '')}">
           </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Empresa B2B</th><th>Estado</th><th>Acceso IA</th><th>Acciones Master</th></tr></thead>
+            <thead><tr><th>Usuario / Correo</th><th>Rol / Empresa</th><th>Estado & IA</th><th>Acciones Master</th></tr></thead>
             <tbody id="m-users-tbody">
               ${users.map(u => {
                 const compIA = u.b2bId ? Boolean(db.b2b[u.b2bId]?.habilitarIA) : Boolean(db.settings?.llm?.enableAIForB2C);
                 const effIA = u.rol === 'master' || Boolean(u.habilitarIA) || compIA;
-                const iaLabel = u.rol === 'master' ? 'Master' : (u.habilitarIA ? 'Activa (Propia)' : (compIA ? (u.b2bId ? 'Activa (Empresa)' : 'Activa (B2C)') : 'Sin IA'));
+                const iaLabel = u.rol === 'master' ? 'Master' : (u.habilitarIA ? 'IA Propia' : (compIA ? (u.b2bId ? 'IA Empresa' : 'IA B2C') : 'Sin IA'));
                 return `
                 <tr data-search-row="${escapeHTML(`${u.nombre} ${u.apellido} ${u.email} ${u.dni || ''} ${u.rol}`.toLowerCase())}">
-                  <td><strong>${escapeHTML(u.nombre)} ${escapeHTML(u.apellido)}</strong><div style="font-size:0.72rem;color:var(--text-muted)">DNI: ${escapeHTML(u.dni || '-')}</div></td>
-                  <td><code>${escapeHTML(u.email)}</code></td>
-                  <td><span class="badge-pill ${u.rol === 'master' ? 'badge-warn' : (u.rol === 'empresa' ? 'badge-info' : 'badge-ok')}">${escapeHTML((u.rol || '').toUpperCase())}</span></td>
-                  <td>${u.b2bId ? escapeHTML(db.b2b[u.b2bId]?.siglas || u.b2bId) : 'Independiente / Global'}</td>
-                  <td><span class="badge-pill ${u.activo !== false ? 'badge-ok' : 'badge-err'}">${u.activo !== false ? 'ACTIVO' : 'BLOQUEADO'}</span></td>
-                  <td><span class="badge-pill ${effIA ? 'badge-ok' : 'badge-info'}" style="${effIA ? '' : 'background:var(--bg-subtle);color:var(--text-muted)'}">${iaLabel}</span></td>
                   <td>
-                    <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap">
+                    <strong>${escapeHTML(u.nombre)} ${escapeHTML(u.apellido)}</strong>
+                    <div style="font-size:0.72rem;color:var(--text-muted);word-break:break-all"><code>${escapeHTML(u.email)}</code> • DNI: ${escapeHTML(u.dni || '-')}</div>
+                  </td>
+                  <td>
+                    <span class="badge-pill ${u.rol === 'master' ? 'badge-warn' : (u.rol === 'empresa' ? 'badge-info' : 'badge-ok')}">${escapeHTML((u.rol || '').toUpperCase())}</span>
+                    <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.2rem">${u.b2bId ? escapeHTML(db.b2b[u.b2bId]?.siglas || u.b2bId) : 'B2C Global'}</div>
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:0.3rem;flex-wrap:wrap">
+                      <span class="badge-pill ${u.activo !== false ? 'badge-ok' : 'badge-err'}">${u.activo !== false ? 'ACTIVO' : 'BLOQUEADO'}</span>
+                      <span class="badge-pill ${effIA ? 'badge-ok' : 'badge-info'}" style="${effIA ? '' : 'background:var(--bg-subtle);color:var(--text-muted)'}">${iaLabel}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap">
                       ${u.rol !== 'master' ? `
-                        <button class="btn btn-sm ${u.habilitarIA ? 'btn-secondary' : 'btn-primary'}" data-toggle-u-ia="${escapeHTML(u.email)}" title="Activar o desactivar funciones de IA para este cliente"><i class="ti ti-sparkles"></i> ${u.habilitarIA ? 'Quitar IA' : 'Activar IA'}</button>
-                        <button class="btn btn-sm btn-primary" data-enroll-u="${escapeHTML(u.email)}"><i class="ti ti-school"></i> Matricular</button>
-                        <button class="btn btn-sm btn-secondary" data-imp-user="${escapeHTML(u.email)}"><i class="ti ti-eye"></i> Ver como usuario</button>
-                        <button class="btn btn-sm ${u.activo !== false ? 'btn-danger' : 'btn-primary'}" data-toggle-u="${escapeHTML(u.email)}" data-u-active="${u.activo !== false ? '1' : '0'}">${u.activo !== false ? 'Bloquear' : 'Activar'}</button>
+                        <button class="btn btn-xs ${u.habilitarIA ? 'btn-secondary' : 'btn-primary'}" data-toggle-u-ia="${escapeHTML(u.email)}" title="Activar o desactivar funciones de IA para este cliente"><i class="ti ti-sparkles"></i> ${u.habilitarIA ? 'Desactivar IA' : 'Activar IA'}</button>
+                        <button class="btn btn-xs btn-primary" data-enroll-u="${escapeHTML(u.email)}"><i class="ti ti-school"></i> Matricular</button>
+                        <button class="btn btn-xs btn-secondary" data-imp-user="${escapeHTML(u.email)}"><i class="ti ti-eye"></i> Supervisar</button>
+                        <button class="btn btn-xs ${u.activo !== false ? 'btn-danger' : 'btn-primary'}" data-toggle-u="${escapeHTML(u.email)}" data-u-active="${u.activo !== false ? '1' : '0'}">${u.activo !== false ? 'Bloquear' : 'Activar'}</button>
                       ` : `<span style="font-size:0.75rem;color:var(--text-muted);font-weight:700">Titular Master Protegido</span>`}
                     </div>
                   </td>
@@ -809,7 +817,7 @@ export function renderMasterConsoleView(root) {
           <table class="data-table">
             <thead><tr><th>Fecha / Hora</th><th>Actor</th><th>Rol</th><th>Acción</th><th>Detalle</th></tr></thead>
             <tbody>
-              ${(db.auditLogs || []).map(l => `
+              ${(db.auditLogs || []).length === 0 ? `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:1.5rem">Sin registros de auditoría aún.</td></tr>` : (db.auditLogs || []).map(l => `
                 <tr>
                   <td style="white-space:nowrap;font-family:monospace;font-size:0.76rem">${escapeHTML(l.fecha)}</td>
                   <td><code>${escapeHTML(l.actor)}</code></td>
@@ -868,11 +876,16 @@ export function renderMasterConsoleView(root) {
         } catch (_) {}
       };
     });
-    document.getElementById('m-users-q')?.addEventListener('input', e => {
-      const q = e.target.value.toLowerCase();
+    const applyMasterUserFilter = (rawQ) => {
+      const q = String(rawQ || '').toLowerCase();
       document.querySelectorAll('#m-users-tbody tr[data-search-row]').forEach(tr => {
         tr.style.display = tr.getAttribute('data-search-row').includes(q) ? '' : 'none';
       });
+    };
+    applyMasterUserFilter(appState.masterUserQuery);
+    document.getElementById('m-users-q')?.addEventListener('input', e => {
+      appState.masterUserQuery = e.target.value;
+      applyMasterUserFilter(appState.masterUserQuery);
     });
 
     body.querySelectorAll('[data-toggle-u]').forEach(b => {
